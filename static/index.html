@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Stock Board</title>
+<style>
+:root{--bg:#f6f7f9;--panel:#fff;--text:#14161a;--muted:#6b7280;--line:#e5e7eb;--accent:#2563eb;--buy:#008561;--hold:#bcbcbc;--sell:#d50000}
+@media(prefers-color-scheme:dark){:root{--bg:#0e1013;--panel:#171a1f;--text:#eceef1;--muted:#9aa1ad;--line:#262b33;--accent:#6ea0ff}}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif;background:var(--bg);color:var(--text);display:flex;min-height:100vh}
+aside{width:240px;flex:none;background:var(--panel);border-right:1px solid var(--line);padding:16px;display:flex;flex-direction:column;gap:12px;position:sticky;top:0;height:100vh}
+aside h2{margin:0;font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+#list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px;overflow:auto;flex:1}
+#list li{display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border-radius:8px;cursor:pointer;font-weight:600}
+#list li:hover{background:var(--bg)}#list li.on{background:var(--accent);color:#fff}
+.x{background:none;border:0;color:inherit;opacity:.5;font-size:18px;cursor:pointer;padding:0 4px}.x:hover{opacity:1}
+#add{display:flex;gap:6px}
+input,button{font:inherit}
+#add input{flex:1;min-width:0;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--text);text-transform:uppercase}
+.btn{padding:8px 12px;border:0;border-radius:8px;background:var(--accent);color:#fff;font-weight:600;cursor:pointer}
+.btn.ghost{background:var(--bg);color:var(--text);border:1px solid var(--line)}
+main{flex:1;padding:24px;min-width:0;max-width:1100px}
+header{display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:8px;margin-bottom:16px}
+h1{margin:0;font-size:32px}header a{color:var(--accent);text-decoration:none;font-size:14px}
+.meta{color:var(--muted);font-size:13px;display:flex;gap:10px;align-items:center}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:16px}
+.grid .card{margin:0}
+.card h2{margin:0 0 12px;font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.card p{margin:0}
+dl{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:0}
+dt{color:var(--muted)}dd{margin:0;text-align:right;font-weight:600;word-break:break-word}dd a{color:var(--accent)}
+.range{margin-bottom:18px}.range .top{display:flex;justify-content:space-between;color:var(--muted);font-size:13px;margin-bottom:6px}
+.bar{height:8px;border-radius:99px;background:linear-gradient(90deg,var(--sell),var(--hold),var(--buy));opacity:.85}
+.range .nums{display:flex;justify-content:space-between;font-weight:600;margin-top:6px}
+.donut{display:flex;align-items:center;gap:20px;flex-wrap:wrap}
+.donut svg{width:150px;height:150px;flex:none}
+.donut .c{font-size:7px;font-weight:700;fill:var(--text);text-anchor:middle}.donut .s{font-size:3px;fill:var(--muted);text-anchor:middle}
+.lg{display:flex;flex-direction:column;gap:6px}.lg i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px}
+.muted{color:var(--muted)}.err{color:var(--sell)}
+@media(max-width:760px){
+ body{flex-direction:column}
+ aside{width:100%;height:auto;position:static;border-right:0;border-bottom:1px solid var(--line)}
+ #list{flex-direction:row;overflow-x:auto;flex:none}#list li{white-space:nowrap;gap:6px}
+ main{padding:16px}h1{font-size:26px}
+}
+</style>
+</head>
+<body>
+<aside>
+  <h2>Acciones</h2>
+  <ul id="list"></ul>
+  <form id="add"><input id="t" placeholder="Ticker (ej. NVDA)" maxlength="10" autocomplete="off"><button class="btn">+</button></form>
+  <div id="addErr" class="err" style="font-size:13px"></div>
+</aside>
+<main id="main"><p class="muted">Selecciona una acción.</p></main>
+
+<script>
+const $ = s => document.querySelector(s);
+const ES = {"Sector":"Sector","Industry":"Industria","Employees":"Empleados","Founded":"Fundada","Website":"Sitio web",
+ "Market cap":"Capitalización","P/E ratio":"Relación P/E","Next earnings date":"Próximos resultados",
+ "Dividend yield":"Rendimiento por dividendo","Ex-dividend date":"Fecha ex-dividendo","Dividend pay date":"Fecha de pago",
+ "1-day range":"Rango de 1 día","52-week range":"Rango de 52 semanas"};
+const tr = l => ES[l] || l;
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let stocks = [], current = null, seq = 0;
+
+async function api(path, opt) {
+  const r = await fetch("/api" + path, opt);
+  if (!r.ok) { let m = r.statusText; try { m = (await r.json()).detail || m } catch {} throw new Error(m) }
+  return r.json();
+}
+
+function renderList() {
+  $("#list").innerHTML = stocks.map(t =>
+    `<li class="${t === current ? "on" : ""}" data-t="${esc(t)}"><span>${esc(t)}</span><button class="x" data-del="${esc(t)}" title="Quitar">×</button></li>`).join("");
+}
+
+function donut(r) {
+  if (!r) return `<p class="muted">Sin calificaciones de analistas para este ticker.</p>`;
+  let off = 25;
+  const arcs = ["buy", "hold", "sell"].map(k => {
+    const p = r.pct[k] || 0;
+    const el = `<circle cx="21" cy="21" r="15.915" fill="none" stroke="var(--${k})" stroke-width="6" stroke-dasharray="${p} ${100 - p}" stroke-dashoffset="${off}"/>`;
+    off -= p; return el;
+  }).join("");
+  const name = {buy: "Comprar", hold: "Mantener", sell: "Vender"};
+  const legend = ["buy", "hold", "sell"].map(k =>
+    `<div><i style="background:var(--${k})"></i>${name[k]} <b>${r.pct[k] ?? 0}%</b>${r.counts[k] != null ? ` <span class="muted">(${r.counts[k]})</span>` : ""}</div>`).join("");
+  return `<div class="donut"><svg viewBox="0 0 42 42">${arcs}<text class="c" x="21" y="22.5">${r.total ?? ""}</text><text class="s" x="21" y="27">analistas</text></svg><div class="lg">${legend}</div></div>`;
+}
+
+function render(d) {
+  const facts = d.facts.map(f => `<dt>${esc(tr(f.label))}</dt><dd>${f.href ? `<a href="${esc(f.href)}" target="_blank" rel="noopener">${esc(f.value)}</a>` : esc(f.value)}</dd>`).join("");
+  const ranges = d.ranges.map(r => `<div class="range"><div class="top"><span>${esc(tr(r.label))}</span></div><div class="bar"></div><div class="nums"><span>${r.low ?? "–"}</span><span>${r.high ?? "–"}</span></div></div>`).join("") || `<p class="muted">Sin datos.</p>`;
+  $("#main").innerHTML = `
+    <header>
+      <div><h1>${esc(d.ticker)}</h1><a href="${esc(d.url)}" target="_blank" rel="noopener">Ver en CNN ↗</a></div>
+      <div class="meta">Actualizado ${new Date(d.fetched_at).toLocaleTimeString()} <button class="btn ghost" id="refresh">Actualizar</button></div>
+    </header>
+    ${d.description ? `<section class="card"><h2>Acerca de</h2><p>${esc(d.description)}</p></section>` : ""}
+    <div class="grid">
+      <section class="card"><h2>Datos clave</h2><dl>${facts}</dl></section>
+      <section class="card"><h2>Rangos de precio</h2>${ranges}</section>
+      <section class="card"><h2>Calificación de analistas</h2>${donut(d.ratings)}</section>
+    </div>`;
+  $("#refresh").onclick = () => select(d.ticker, true);
+}
+
+async function select(t, refresh = false) {
+  current = t; renderList(); history.replaceState(null, "", "#" + t);
+  const my = ++seq;
+  $("#main").innerHTML = `<p class="muted">Consultando ${esc(t)} en CNN… (puede tardar unos segundos)</p>`;
+  try {
+    const d = await api(`/stocks/${encodeURIComponent(t)}${refresh ? "?refresh=1" : ""}`);
+    if (my === seq) render(d);
+  } catch (e) {
+    if (my === seq) { $("#main").innerHTML = `<p class="err">${esc(e.message)}</p><button class="btn ghost" id="retry">Reintentar</button>`; $("#retry").onclick = () => select(t, true); }
+  }
+}
+
+$("#list").onclick = async e => {
+  const del = e.target.dataset.del, li = e.target.closest("li");
+  if (del) {
+    stocks = await api("/stocks/" + del, {method: "DELETE"});
+    if (current === del) { current = null; $("#main").innerHTML = `<p class="muted">Selecciona una acción.</p>`; }
+    renderList();
+  } else if (li) select(li.dataset.t);
+};
+
+$("#add").onsubmit = async e => {
+  e.preventDefault(); $("#addErr").textContent = "";
+  const t = $("#t").value.trim().toUpperCase(); if (!t) return;
+  try { stocks = await api("/stocks", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({ticker: t})}); $("#t").value = ""; select(t); }
+  catch (err) { $("#addErr").textContent = err.message; }
+};
+
+(async () => {
+  stocks = await api("/stocks"); renderList();
+  const h = location.hash.slice(1).toUpperCase();
+  const first = stocks.includes(h) ? h : stocks[0];
+  if (first) select(first);
+})();
+</script>
+</body>
+</html>
