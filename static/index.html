@@ -10,6 +10,7 @@
 *{box-sizing:border-box}
 body{margin:0;font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif;background:var(--bg);color:var(--text);display:flex;min-height:100vh}
 aside{width:240px;flex:none;background:var(--panel);border-right:1px solid var(--line);padding:16px;display:flex;flex-direction:column;gap:12px;position:sticky;top:0;height:100vh}
+aside[hidden]{display:none}
 aside h2{margin:0;font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
 #list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px;overflow:auto;flex:1}
 #list li{position:relative;display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border-radius:8px;cursor:pointer;font-weight:600;gap:6px}
@@ -34,6 +35,9 @@ input,button{font:inherit}
 .sidebar-divider{height:1px;width:100%;border:0;background:var(--line);margin:0}
 .btn{padding:8px 12px;border:0;border-radius:8px;background:var(--accent);color:#fff;font-weight:600;cursor:pointer}
 .btn.ghost{background:var(--bg);color:var(--text);border:1px solid var(--line)}
+.menu-hide{align-self:flex-end;padding:4px 8px;font-size:13px}
+.menu-show{position:fixed;top:12px;left:12px;z-index:20}
+body.menu-hidden main{padding-top:60px}
 main{flex:1;padding:24px;min-width:0;max-width:1100px}
 header{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:16px}
 .stock-heading{display:flex;align-items:center;flex-wrap:wrap;gap:18px}
@@ -91,7 +95,8 @@ dt{color:var(--muted)}dd{margin:0;text-align:right;font-weight:600;word-break:br
 </style>
 </head>
 <body>
-<aside>
+<aside id="sidebar">
+  <button class="btn ghost menu-hide" id="hideMenu" aria-controls="sidebar" aria-expanded="true">Ocultar menú</button>
   <form id="search"><input id="q" placeholder="Buscar acción o empresa..." maxlength="80" autocomplete="off" aria-label="Buscar empresa o ticker"></form>
   <ul id="searchResults" role="listbox"></ul>
   <div id="searchErr" class="err" style="font-size:13px"></div>
@@ -99,6 +104,7 @@ dt{color:var(--muted)}dd{margin:0;text-align:right;font-weight:600;word-break:br
   <h2>Acciones</h2>
   <ul id="list"></ul>
 </aside>
+<button class="btn ghost menu-show" id="showMenu" aria-controls="sidebar" aria-expanded="false" hidden>Mostrar menú</button>
 <main id="main"><p class="muted">Selecciona una acción.</p></main>
 
 <script>
@@ -117,6 +123,18 @@ async function api(path, opt) {
   if (!r.ok) { let m = r.statusText; try { m = (await r.json()).detail || m } catch {} throw new Error(m) }
   return r.json();
 }
+
+function setMenuHidden(hidden) {
+  $("#sidebar").hidden = hidden;
+  $("#showMenu").hidden = !hidden;
+  document.body.classList.toggle("menu-hidden", hidden);
+  $("#hideMenu").setAttribute("aria-expanded", String(!hidden));
+  $("#showMenu").setAttribute("aria-expanded", String(!hidden));
+  (hidden ? $("#showMenu") : $("#hideMenu")).focus();
+}
+
+$("#hideMenu").onclick = () => setMenuHidden(true);
+$("#showMenu").onclick = () => setMenuHidden(false);
 
 function renderList() {
   $("#list").innerHTML = stocks.map(stock =>
