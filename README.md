@@ -4,13 +4,17 @@ Lee los datos clave, rangos y calificaciones de analistas de CNN Markets y los m
 con menú lateral que se puede ocultar y volver a mostrar. Busca por ticker o nombre de empresa,
 selecciona un resultado para agregarlo y quítalo con la `x`; la selección se guarda en `stocks.json`.
 Marca una acción con `☆` en la lista o en su detalle para incluirla en **Favoritos**; esa sección
-muestra solo las acciones marcadas y reúne su precio actual, rango de 52 semanas y calificación de
-analistas. Las acciones guardadas antes de usar favoritos empiezan desmarcadas.
+muestra solo las acciones marcadas y reúne su gráfica de precio, precio actual, rango de 52 semanas
+y calificación de analistas. La gráfica usa los períodos 1D, 5D, 1M, 6M, YTD, 1Y y 5Y, y se
+actualiza cada minuto mientras la vista está abierta. Las acciones guardadas antes de usar favoritos
+empiezan desmarcadas.
 
 La búsqueda usa la API pública de Yahoo Finance para encontrar tickers. Los datos del panel se
 consultan en la API de CNN desde Chromium; si esa API no está disponible, se usa Playwright para
 leer la página de CNN como alternativa. El Smart Score y el pronóstico de precio a 12 meses son
 opcionales: se consultan en la API oficial de TipRanks solo cuando se pulsa «Consultar TipRanks».
+La serie de la gráfica se consulta en el endpoint de charting usado por la página de CNN; es un
+endpoint no documentado y podría cambiar sin aviso.
 Los resultados exitosos se almacenan en caché durante siete días para reducir el uso de cuota. Si
 el resumen no incluye los extremos, se consultan los objetivos de analistas para obtener los valores
 Alto y Bajo.
@@ -45,6 +49,7 @@ Navegador (PC o celular)
             ├─ Búsqueda de acciones: API pública de Yahoo Finance
             ├─ Datos de mercado: API de CNN desde Chromium
             │    └─ Alternativa: Playwright renderiza la página de CNN
+            ├─ Serie de precios y gráficas: endpoint de charting de CNN
             ├─ Smart Score y objetivos: API oficial de TipRanks (bajo demanda)
             ├─ Interpretación de datos: app/parser.py
             ├─ Lista de acciones: stocks.json

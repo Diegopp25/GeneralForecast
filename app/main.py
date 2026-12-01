@@ -15,9 +15,12 @@ STOCKS_FILE = BASE / "stocks.json"
 URL = "https://edition.cnn.com/markets/stocks/{t}"
 SEARCH_URL = "https://query1.finance.yahoo.com/v1/finance/search"
 TTL = 600  # segundos que se reutiliza un resultado antes de volver a consultar CNN
+CHART_TTL = 30
+CHART_PERIODS = {"1D", "5D", "1M", "6M", "YTD", "1Y", "5Y"}
 TIPRANKS_TTL = 7 * 24 * 60 * 60  # evita consumir rápidamente la cuota mensual de TipRanks
 TICKER_RE = re.compile(r"^[A-Z][A-Z0-9.\-]{0,9}$")  # el ticker arma la URL: solo caracteres seguros
 cache: dict[str, tuple[float, dict]] = {}
+chart_cache: dict[tuple[str, str], tuple[float, dict]] = {}
 tipranks_cache: dict[str, tuple[float, dict]] = {}
 sem = asyncio.Semaphore(2)
 
@@ -141,8 +144,33 @@ def delete_stock(ticker: str):
     t = norm(ticker)
     save([item for item in load() if item["ticker"] != t])
     cache.pop(t, None)
+    for key in [key for key in chart_cache if key[0] == t]:
+        chart_cache.pop(key, None)
     tipranks_cache.pop(t, None)
     return load()
+
+
+@app.get("/api/stocks/{ticker}/chart")
+async def get_stock_chart(ticker: str, period: str = "1D", refresh: bool = False):
+    t, selected_period = norm(ticker), period.upper()
+    if selected_period not in CHART_PERIODS:
+        raise HTTPException(422, "Período de gráfica inválido")
+    key = (t, selected_period)
+    hit = chart_cache.get(key)
+    if hit and not refresh and time.time() - hit[0] < CHART_TTL:
+        return hit[1]
+    async with sem:
+        hit = chart_cache.get(key)
+        if hit and not refresh and time.time() - hit[0] < CHART_TTL:
+            return hit[1]
+        try:
+            payload = await fetcher.fetch_chart_data(t, selected_period)
+            data = parser.parse_chart_data(payload, t)
+        except (fetcher.CNNChartApiError, ValueError, TypeError) as error:
+            raise HTTPException(502, str(error)) from error
+        data["range"] = selected_period
+        chart_cache[key] = (time.time(), data)
+        return data
 
 
 @app.get("/api/stocks/{ticker}")

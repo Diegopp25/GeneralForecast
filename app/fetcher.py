@@ -12,6 +12,7 @@ UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/124.0 Safari/537.36")
 STOCK_URL = "https://edition.cnn.com/markets/stocks/{ticker}"
 API_BASE = "https://production.dataviz.cnn.io"
+CHART_API_BASE = f"{API_BASE}/charting/instruments"
 TIPRANKS_MCP_URL = "https://mcp.tipranks.com/mcp/"
 _pw = _browser = None
 
@@ -21,6 +22,10 @@ class CNNApiError(Exception):
 
 
 class CNNRenderError(Exception):
+    pass
+
+
+class CNNChartApiError(Exception):
     pass
 
 
@@ -74,6 +79,40 @@ async def fetch_api_data(ticker: str) -> dict:
         raise
     except PlaywrightError as e:
         raise CNNApiError(f"No pude consultar la API de CNN para {ticker}: {e}") from e
+    finally:
+        if page:
+            await page.close()
+
+
+async def fetch_chart_data(ticker: str, period: str):
+    from playwright.async_api import Error as PlaywrightError
+
+    page = None
+    try:
+        page = await _browser.new_page(user_agent=UA)
+        await page.goto(STOCK_URL.format(ticker=ticker),
+                        wait_until="domcontentloaded", timeout=30_000)
+        data = await page.evaluate(
+            """async ({seriesUrl, quoteUrl}) => {
+                const responses = await Promise.all([fetch(seriesUrl), fetch(quoteUrl)]);
+                for (const response of responses) {
+                    if (!response.ok) throw new Error(`CNN respondió ${response.status}`);
+                }
+                const [series, quote] = await Promise.all(responses.map(response => response.json()));
+                return {series, quote};
+            }""",
+            {
+                "seriesUrl": f"{CHART_API_BASE}/{ticker}/{period}/false",
+                "quoteUrl": f"{CHART_API_BASE}/latest/report_range/{ticker}/1D",
+            },
+        )
+        if not isinstance(data, dict) or not isinstance(data.get("series"), list):
+            raise CNNChartApiError(f"CNN no devolvió una gráfica válida para {ticker}.")
+        return data
+    except CNNChartApiError:
+        raise
+    except PlaywrightError as error:
+        raise CNNChartApiError(f"No pude consultar la gráfica de CNN para {ticker}: {error}") from error
     finally:
         if page:
             await page.close()

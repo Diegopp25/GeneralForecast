@@ -70,6 +70,37 @@ def test_favorites_are_persisted_separately_from_selected_stocks(tmp_path, monke
         assert c.patch("/api/stocks/MISSING/favorite", json={"favorite": True}).status_code == 404
 
 
+def test_chart_endpoint_validates_period_and_returns_parsed_data(monkeypatch):
+    async def chart_data(ticker, period):
+        assert ticker == "DOCN" and period == "1D"
+        return {
+            "series": [{
+                "symbol": "DOCN",
+                "current_price": 43.1,
+                "event_time": "2026-12-01T14:31:00+00:00",
+            }],
+            "quote": {
+                "symbol": "DOCN",
+                "current_price": 43.1,
+                "price_change_from_prev_close": 0.3,
+                "percent_change_from_prev_close": 0.007,
+                "prev_close_price": 42.8,
+            },
+        }
+
+    monkeypatch.setattr(fetcher, "fetch_chart_data", chart_data)
+    main.chart_cache.pop(("DOCN", "1D"), None)
+    with TestClient(main.app) as c:
+        response = c.get("/api/stocks/DOCN/chart?period=1D")
+        assert response.status_code == 200
+        assert response.json()["points"] == [
+            {"time": "2026-12-01T14:31:00+00:00", "price": 43.1},
+        ]
+        assert response.json()["price"]["current"] == 43.1
+        assert response.json()["range"] == "1D"
+        assert c.get("/api/stocks/DOCN/chart?period=15M").status_code == 422
+
+
 def test_search_endpoint(monkeypatch):
     monkeypatch.setattr(main, "search_yahoo", lambda query: [
         {"ticker": "NVDA", "name": "NVIDIA Corporation", "exchange": "NASDAQ"},

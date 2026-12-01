@@ -51,6 +51,21 @@ h1{margin:0;font-size:30px}header a{color:var(--accent);text-decoration:none;fon
 .price-value{font-size:24px;font-weight:700;font-variant-numeric:tabular-nums}
 .price-change{font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
 .price-change.up{color:var(--buy)}.price-change.down{color:var(--sell)}
+.chart-card{margin-top:16px}
+.chart-heading,.chart-toolbar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.chart-heading h2,.chart-toolbar h2{margin:0}
+.chart-periods{display:flex;gap:4px;flex-wrap:wrap}
+.chart-periods button{padding:5px 9px;border:0;border-radius:999px;background:transparent;color:var(--text);font-size:13px;font-weight:600;cursor:pointer}
+.chart-periods button:hover{background:var(--bg)}
+.chart-periods button[aria-pressed="true"]{background:var(--text);color:var(--panel)}
+.price-chart{display:block;width:100%;height:auto;margin-top:12px;overflow:visible}
+.price-chart text{font:12px system-ui,-apple-system,Segoe UI,sans-serif;fill:var(--muted)}
+.price-chart .gridline{stroke:var(--line);stroke-dasharray:3 5}
+.price-chart .chart-area{fill:rgba(37,99,235,.14)}
+.price-chart .chart-line{fill:none;stroke:var(--accent);stroke-width:2}
+.price-chart .last-close{stroke:var(--muted);stroke-dasharray:4 4}
+.chart-loading{min-height:120px;display:grid;place-items:center}
+.chart-toolbar{margin:14px 0}
 .meta{color:var(--muted);font-size:13px;display:flex;gap:10px;align-items:center}
 .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:16px}
@@ -97,6 +112,7 @@ dt{color:var(--muted)}dd{margin:0;text-align:right;font-weight:600;word-break:br
 .favorite-card .stock-link{padding:0;border:0;background:none;color:var(--accent);font:inherit;font-weight:700;cursor:pointer}
 .favorite-card .stock-name{display:block;color:var(--muted);font-size:12px}
 .favorite-card .price-summary{margin-bottom:16px}
+.favorite-card .price-chart{margin:4px 0 16px}
 .favorite-range{margin-bottom:16px}
 .favorite-range-title{display:flex;justify-content:space-between;gap:8px;margin-bottom:6px;color:var(--muted);font-size:13px}
 .favorite-range-track{height:8px;position:relative;border-radius:99px;background:var(--line)}
@@ -138,7 +154,9 @@ const ES = {"Sector":"Sector","Industry":"Industria","Employees":"Empleados","Fo
 const tr = l => ES[l] || l;
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const formatPrice = n => Number(n).toLocaleString("es-ES", {minimumFractionDigits: 2, maximumFractionDigits: 4});
+const CHART_PERIODS = ["1D", "5D", "1M", "6M", "YTD", "1Y", "5Y"];
 let stocks = [], current = null, activeView = "stock", seq = 0, searchSeq = 0, searchTimer = null, matches = [];
+let chartPeriod = "1D", chartRequest = 0, chartRefreshTimer = null;
 
 async function api(path, opt) {
   const r = await fetch("/api" + path, opt);
@@ -221,30 +239,105 @@ function donut(r) {
   return `<div class="donut"><svg viewBox="0 0 42 42">${arcs}<text class="c" x="21" y="22.5">${r.total ?? ""}</text><text class="s" x="21" y="27">analistas</text></svg><div class="lg">${legend}</div></div>`;
 }
 
-function favoriteCard(stock, data, error) {
+function priceSummary(price) {
+  if (!price || price.current == null) return "";
+  return `<span class="price-label">Precio actual</span><strong class="price-value">${formatPrice(price.current)}</strong>${price.percent_change != null ? `<span class="price-change ${price.percent_change >= 0 ? "up" : "down"}">${price.change == null ? "" : `${price.change > 0 ? "+" : ""}${formatPrice(price.change)} · `}${price.percent_change > 0 ? "+" : ""}${formatPrice(price.percent_change * 100)}%</span>` : ""}`;
+}
+
+function chartControls(period, id) {
+  return `<div class="chart-periods" id="${id}" role="group" aria-label="Período de la gráfica">${CHART_PERIODS.map(item =>
+    `<button type="button" data-chart-period="${item}" aria-pressed="${item === period}">${item}</button>`).join("")}</div>`;
+}
+
+function chartSvg(chart, period) {
+  const points = (chart && chart.points || []).filter(point =>
+    Number.isFinite(Number(point.price)) && Number.isFinite(Date.parse(point.time)));
+  if (!points.length) return `<p class="muted">No hay puntos de precio para este período.</p>`;
+  const width = 720, height = 240, left = 54, right = 12, top = 12, bottom = 30;
+  const plotWidth = width - left - right, plotHeight = height - top - bottom;
+  const prices = points.map(point => Number(point.price));
+  let low = Math.min(...prices), high = Math.max(...prices);
+  if (low === high) { low -= Math.abs(low) * 0.01 || 0.01; high += Math.abs(high) * 0.01 || 0.01; }
+  const firstTime = Date.parse(points[0].time), lastTime = Date.parse(points[points.length - 1].time);
+  const positions = points.map((point, index) => {
+    const time = Date.parse(point.time);
+    const ratio = lastTime > firstTime ? (time - firstTime) / (lastTime - firstTime) : index / Math.max(points.length - 1, 1);
+    return {
+      x: left + ratio * plotWidth,
+      y: top + (high - Number(point.price)) / (high - low) * plotHeight,
+    };
+  });
+  const path = positions.map((point, index) => `${index ? "L" : "M"}${point.x.toFixed(2)},${point.y.toFixed(2)}`).join(" ");
+  const area = `${path} L${positions[positions.length - 1].x.toFixed(2)},${(top + plotHeight).toFixed(2)} L${left},${(top + plotHeight).toFixed(2)} Z`;
+  const grid = Array.from({length: 4}, (_, index) => {
+    const y = top + index * plotHeight / 3;
+    const value = high - index * (high - low) / 3;
+    return `<line class="gridline" x1="${left}" y1="${y}" x2="${width - right}" y2="${y}"/><text x="${left - 8}" y="${y + 4}" text-anchor="end">${formatPrice(value)}</text>`;
+  }).join("");
+  const previousClose = Number(chart.previous_close);
+  const closeLine = period === "1D" && Number.isFinite(previousClose) && previousClose >= low && previousClose <= high
+    ? `<line class="last-close" x1="${left}" y1="${top + (high - previousClose) / (high - low) * plotHeight}" x2="${width - right}" y2="${top + (high - previousClose) / (high - low) * plotHeight}"/>`
+    : "";
+  const formatTime = value => new Date(value).toLocaleTimeString("es-ES", {hour: "2-digit", minute: "2-digit"});
+  const startLabel = period === "1D" ? formatTime(points[0].time) : new Date(points[0].time).toLocaleDateString("es-ES");
+  const endLabel = period === "1D" ? formatTime(points[points.length - 1].time) : new Date(points[points.length - 1].time).toLocaleDateString("es-ES");
+  return `<svg class="price-chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="Gráfica de precio, período ${period}">${grid}${closeLine}<path class="chart-area" d="${area}"/><path class="chart-line" d="${path}"/><circle cx="${positions[positions.length - 1].x}" cy="${positions[positions.length - 1].y}" r="3.5" fill="var(--accent)"/><text x="${left}" y="${height - 5}">${esc(startLabel)}</text><text x="${width - right}" y="${height - 5}" text-anchor="end">${esc(endLabel)}</text></svg>`;
+}
+
+function scheduleChartRefresh() {
+  clearInterval(chartRefreshTimer);
+  chartRefreshTimer = setInterval(() => {
+    if (document.visibilityState === "hidden") return;
+    if (activeView === "favorites") showFavorites(false, true);
+    else if (current) loadStockChart(current, chartPeriod, true);
+  }, 60_000);
+}
+
+async function loadStockChart(ticker, period, refresh = false) {
+  const target = $("#stockChart");
+  if (!target) return;
+  const request = ++chartRequest, viewSequence = seq;
+  if (!refresh) target.innerHTML = `<p class="muted chart-loading">Cargando gráfica de CNN…</p>`;
+  try {
+    const query = `?period=${encodeURIComponent(period)}${refresh ? "&refresh=1" : ""}`;
+    const chart = await api(`/stocks/${encodeURIComponent(ticker)}/chart${query}`);
+    if (request !== chartRequest || viewSequence !== seq || activeView !== "stock" || current !== ticker) return;
+    target.innerHTML = chartSvg(chart, period);
+    const price = $("#currentPriceSummary");
+    if (price) price.innerHTML = priceSummary(chart.price);
+  } catch (error) {
+    if (request === chartRequest && viewSequence === seq && activeView === "stock" && current === ticker) {
+      target.innerHTML = `<p class="err">${esc(error.message)}</p>`;
+    }
+  }
+}
+
+function favoriteCard(stock, data, error, chart, chartError, period) {
   const favoriteButton = `<button class="favorite-toggle" data-favorite="${esc(stock.ticker)}" aria-label="Quitar de favoritos" aria-pressed="true" title="Quitar de favoritos">★</button>`;
-  if (error) return `<section class="card favorite-card"><header><div><h2>${esc(stock.ticker)}</h2><span class="stock-name">${esc(stock.name || "")}</span></div>${favoriteButton}</header><p class="err">${esc(error)}</p></section>`;
+  if (error) return `<section class="card favorite-card"><header><div><h2>${esc(stock.ticker)}</h2><span class="stock-name">${esc(stock.name || "")}</span></div>${favoriteButton}</header><p class="err">${esc(error)}</p>${chartError ? `<p class="err">${esc(chartError)}</p>` : chartSvg(chart, period)}</section>`;
   const range = data.ranges.find(item => item.label === "52-week range");
   const low = range && range.low != null ? Number(range.low) : null;
   const high = range && range.high != null ? Number(range.high) : null;
-  const currentPrice = data.price && Number(data.price.current);
+  const latestPrice = chart && chart.price && chart.price.current != null ? chart.price : data.price;
+  const currentPrice = latestPrice && Number(latestPrice.current);
   const position = low != null && high != null && Number.isFinite(currentPrice)
     && high > low && currentPrice >= low && currentPrice <= high
     ? `${(currentPrice - low) / (high - low) * 100}%`
     : null;
-  const price = data.price && data.price.current != null
-    ? `<div class="price-summary"><span class="price-label">Precio actual</span><strong class="price-value">${formatPrice(data.price.current)}</strong>${data.price.percent_change != null ? `<span class="price-change ${data.price.percent_change >= 0 ? "up" : "down"}">${data.price.change == null ? "" : `${data.price.change > 0 ? "+" : ""}${formatPrice(data.price.change)} · `}${data.price.percent_change > 0 ? "+" : ""}${formatPrice(data.price.percent_change * 100)}%</span>` : ""}</div>`
+  const price = latestPrice && latestPrice.current != null
+    ? `<div class="price-summary">${priceSummary(latestPrice)}</div>`
     : `<p class="muted favorite-range">Precio actual no disponible.</p>`;
   const rangeView = range
     ? `<div class="favorite-range"><div class="favorite-range-title"><span>Rango de 52 semanas</span></div><div class="favorite-range-track">${position == null ? "" : `<i style="left:${position}"></i>`}</div><div class="favorite-range-values"><span>${low == null ? "–" : formatPrice(low)}</span><span>${high == null ? "–" : formatPrice(high)}</span></div></div>`
     : `<p class="muted favorite-range">Rango de 52 semanas no disponible.</p>`;
-  return `<section class="card favorite-card"><header><div><button class="stock-link" data-open="${esc(stock.ticker)}">${esc(stock.ticker)}</button><span class="stock-name">${esc(stock.name || "")}</span></div>${favoriteButton}</header>${price}${rangeView}<h2>Calificación de analistas</h2>${donut(data.ratings)}</section>`;
+  return `<section class="card favorite-card"><header><div><button class="stock-link" data-open="${esc(stock.ticker)}">${esc(stock.ticker)}</button><span class="stock-name">${esc(stock.name || "")}</span></div>${favoriteButton}</header>${price}${chartError ? `<p class="err">${esc(chartError)}</p>` : chartSvg(chart, period)}${rangeView}<h2>Calificación de analistas</h2>${donut(data.ratings)}</section>`;
 }
 
-async function showFavorites(refresh = false) {
+async function showFavorites(refresh = false, refreshCharts = false) {
   activeView = "favorites";
   renderList();
   history.replaceState(null, "", "#favoritos");
+  clearInterval(chartRefreshTimer);
   const request = ++seq;
   const favorites = stocks.filter(stock => stock.favorite);
   if (!favorites.length) {
@@ -254,19 +347,33 @@ async function showFavorites(refresh = false) {
     $("#main").innerHTML = `<h1>Favoritos</h1><p class="muted">${message}</p>`;
     return;
   }
-  $("#main").innerHTML = `<div class="favorites-heading"><h1>Favoritos</h1><button class="btn ghost" id="refreshFavorites">Actualizar</button></div><p class="err" id="favoriteError" aria-live="polite"></p><div class="favorites-grid"><p class="muted">Cargando precios, rangos y calificaciones…</p></div>`;
-  $("#refreshFavorites").onclick = () => showFavorites(true);
+  $("#main").innerHTML = `<div class="favorites-heading"><h1>Favoritos</h1><button class="btn ghost" id="refreshFavorites">Actualizar</button></div><div class="chart-toolbar"><h2>Gráfica de precio</h2>${chartControls(chartPeriod, "favoritesChartPeriods")}</div><p class="err" id="favoriteError" aria-live="polite"></p><div class="favorites-grid"><p class="muted">Cargando precios, rangos y calificaciones…</p></div>`;
+  $("#refreshFavorites").onclick = () => showFavorites(true, true);
+  $("#favoritesChartPeriods").onclick = event => {
+    const button = event.target.closest("button[data-chart-period]");
+    if (!button || button.dataset.chartPeriod === chartPeriod) return;
+    chartPeriod = button.dataset.chartPeriod;
+    showFavorites(false, true);
+  };
   const results = await Promise.all(favorites.map(async stock => {
-    try {
-      const data = await api(`/stocks/${encodeURIComponent(stock.ticker)}${refresh ? "?refresh=1" : ""}`);
-      return {stock, data};
-    } catch (error) {
-      return {stock, error: error.message};
-    }
+    const query = refresh ? "?refresh=1" : "";
+    const chartQuery = `?period=${encodeURIComponent(chartPeriod)}${refreshCharts ? "&refresh=1" : ""}`;
+    const [marketResult, chartResult] = await Promise.all([
+      api(`/stocks/${encodeURIComponent(stock.ticker)}${query}`).then(data => ({data}), error => ({error: error.message})),
+      api(`/stocks/${encodeURIComponent(stock.ticker)}/chart${chartQuery}`).then(chart => ({chart}), error => ({chartError: error.message})),
+    ]);
+    return {stock, ...marketResult, ...chartResult};
   }));
   if (request !== seq || activeView !== "favorites") return;
-  $("#main").innerHTML = `<div class="favorites-heading"><h1>Favoritos</h1><button class="btn ghost" id="refreshFavorites">Actualizar</button></div><p class="err" id="favoriteError" aria-live="polite"></p><div class="favorites-grid">${results.map(result => favoriteCard(result.stock, result.data, result.error)).join("")}</div>`;
-  $("#refreshFavorites").onclick = () => showFavorites(true);
+  $("#main").innerHTML = `<div class="favorites-heading"><h1>Favoritos</h1><button class="btn ghost" id="refreshFavorites">Actualizar</button></div><div class="chart-toolbar"><h2>Gráfica de precio</h2>${chartControls(chartPeriod, "favoritesChartPeriods")}</div><p class="err" id="favoriteError" aria-live="polite"></p><div class="favorites-grid">${results.map(result => favoriteCard(result.stock, result.data, result.error, result.chart, result.chartError, chartPeriod)).join("")}</div>`;
+  $("#refreshFavorites").onclick = () => showFavorites(true, true);
+  $("#favoritesChartPeriods").onclick = event => {
+    const button = event.target.closest("button[data-chart-period]");
+    if (!button || button.dataset.chartPeriod === chartPeriod) return;
+    chartPeriod = button.dataset.chartPeriod;
+    showFavorites(false, true);
+  };
+  scheduleChartRefresh();
   $("#main").onclick = event => {
     const favoriteButton = event.target.closest("button[data-favorite]");
     if (favoriteButton) {
@@ -319,14 +426,16 @@ function render(d) {
   const isFavorite = Boolean(stocks.find(stock => stock.ticker === d.ticker)?.favorite);
   const facts = d.facts.map(f => `<dt>${esc(tr(f.label))}</dt><dd>${f.href ? `<a href="${esc(f.href)}" target="_blank" rel="noopener">${esc(f.value)}</a>` : esc(f.value)}</dd>`).join("");
   const ranges = d.ranges.map(r => `<div class="range"><div class="top"><span>${esc(tr(r.label))}</span></div><div class="bar"></div><div class="nums"><span>${r.low ?? "–"}</span><span>${r.high ?? "–"}</span></div></div>`).join("") || `<p class="muted">Sin datos.</p>`;
-  const price = d.price && d.price.current != null
-    ? `<div class="price-summary"><span class="price-label">Precio actual</span><strong class="price-value">${formatPrice(d.price.current)}</strong>${d.price.percent_change != null ? `<span class="price-change ${d.price.percent_change >= 0 ? "up" : "down"}">${d.price.change == null ? "" : `${d.price.change > 0 ? "+" : ""}${formatPrice(d.price.change)} · `}${d.price.percent_change > 0 ? "+" : ""}${formatPrice(d.price.percent_change * 100)}%</span>` : ""}</div>`
-    : "";
+  const price = `<div class="price-summary" id="currentPriceSummary">${priceSummary(d.price)}</div>`;
   $("#main").innerHTML = `
     <header>
       <div class="stock-heading"><div><h1>${esc(d.ticker)}</h1><a href="${esc(d.url)}" target="_blank" rel="noopener">Ver en CNN ↗</a> <button class="btn ghost favorite-action" id="toggleFavorite" aria-pressed="${isFavorite}">${isFavorite ? "★ En favoritos" : "☆ Añadir a favoritos"}</button><p class="err" id="favoriteError" aria-live="polite"></p></div>${price}</div>
       <div class="meta">Actualizado ${new Date(d.fetched_at).toLocaleTimeString()} <button class="btn ghost" id="refresh">Actualizar</button></div>
     </header>
+    <section class="card chart-card">
+      <div class="chart-heading"><h2>Gráfica de precio</h2>${chartControls(chartPeriod, "stockChartPeriods")}</div>
+      <div id="stockChart"><p class="muted chart-loading">Cargando gráfica de CNN…</p></div>
+    </section>
     <div class="grid">
       <section class="card"><h2>Datos clave</h2><dl>${facts}</dl></section>
       <section class="card"><h2>Rangos de precio</h2>${ranges}</section>
@@ -342,6 +451,16 @@ function render(d) {
     $("#main").insertAdjacentHTML("beforeend", `<section class="card about"><h2>Acerca de</h2><p>${esc(d.description)}</p></section>`);
   }
   $("#refresh").onclick = () => select(d.ticker, true);
+  $("#stockChartPeriods").onclick = event => {
+    const button = event.target.closest("button[data-chart-period]");
+    if (!button || button.dataset.chartPeriod === chartPeriod) return;
+    chartPeriod = button.dataset.chartPeriod;
+    $("#stockChartPeriods").querySelectorAll("button").forEach(item =>
+      item.setAttribute("aria-pressed", String(item.dataset.chartPeriod === chartPeriod)));
+    loadStockChart(d.ticker, chartPeriod);
+  };
+  loadStockChart(d.ticker, chartPeriod);
+  scheduleChartRefresh();
   $("#toggleFavorite").onclick = async () => {
     const button = $("#toggleFavorite");
     const stock = stocks.find(item => item.ticker === d.ticker);
@@ -380,6 +499,7 @@ function render(d) {
 }
 
 async function select(t, refresh = false) {
+  clearInterval(chartRefreshTimer);
   activeView = "stock";
   current = t; renderList(); history.replaceState(null, "", "#" + t);
   const my = ++seq;

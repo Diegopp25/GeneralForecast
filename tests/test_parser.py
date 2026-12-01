@@ -85,6 +85,45 @@ def test_parse_price_from_cnn_page():
     }
 
 
+def test_parse_cnn_chart_data():
+    result = parser.parse_chart_data({
+        "series": [
+            {"symbol": "DOCN", "current_price": 42.8, "event_time": "2026-12-01T14:30:00+00:00"},
+            {"symbol": "DOCN", "current_price": 43.1, "event_time": "2026-12-01T14:31:00+00:00"},
+        ],
+        "quote": {
+            "symbol": "DOCN",
+            "current_price": 43.1,
+            "price_change_from_prev_close": 0.3,
+            "percent_change_from_prev_close": 0.007,
+            "prev_close_price": 42.8,
+            "last_updated": "2026-12-01T14:31:00+00:00",
+        },
+    }, "DOCN")
+
+    assert result == {
+        "ticker": "DOCN",
+        "points": [
+            {"time": "2026-12-01T14:30:00+00:00", "price": 42.8},
+            {"time": "2026-12-01T14:31:00+00:00", "price": 43.1},
+        ],
+        "price": {"current": 43.1, "change": 0.3, "percent_change": 0.007},
+        "previous_close": 42.8,
+        "updated_at": "2026-12-01T14:31:00+00:00",
+    }
+
+
+def test_parse_chart_data_rejects_mismatched_ticker():
+    try:
+        parser.parse_chart_data({
+            "series": [{"symbol": "PL", "current_price": 43.1, "event_time": "2026-12-01T14:31:00+00:00"}],
+        }, "DOCN")
+    except ValueError as error:
+        assert "no de DOCN" in str(error)
+    else:
+        raise AssertionError("Se deben rechazar puntos de otro ticker.")
+
+
 def test_parse_tipranks_score_and_forecast():
     result = parser.parse_tipranks_data({
         "ticker": "DOCN",

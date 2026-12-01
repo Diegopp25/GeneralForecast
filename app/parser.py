@@ -2,7 +2,7 @@
 Si CNN cambia su HTML, solo hay que tocar este archivo."""
 import re
 from calendar import month_abbr
-from datetime import date
+from datetime import date, datetime
 from urllib.parse import urlparse
 from bs4 import BeautifulSoup
 
@@ -335,4 +335,55 @@ def parse_api_data(data, ticker):
         "ranges": ranges,
         "ratings": ratings,
         "price": price,
+    }
+
+
+def parse_chart_data(data, ticker):
+    if not isinstance(data, dict) or not isinstance(data.get("series"), list):
+        raise ValueError(f"CNN devolvió una gráfica no válida para {ticker}.")
+
+    points = []
+    for item in data["series"]:
+        if not isinstance(item, dict):
+            continue
+        symbol = str(item.get("symbol") or "").upper()
+        if symbol and symbol != ticker:
+            raise ValueError(f"CNN devolvió una gráfica de {symbol}, no de {ticker}.")
+        price = _num(item.get("current_price"))
+        timestamp = item.get("event_time")
+        if price is None or not isinstance(timestamp, str):
+            continue
+        try:
+            datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
+        except ValueError:
+            continue
+        points.append({"time": timestamp, "price": price})
+
+    if not points:
+        raise ValueError(f"CNN no devolvió puntos de precio para {ticker}.")
+
+    quote = data.get("quote")
+    if isinstance(quote, dict):
+        symbol = str(quote.get("symbol") or "").upper()
+        if symbol and symbol != ticker:
+            raise ValueError(f"CNN devolvió una cotización de {symbol}, no de {ticker}.")
+        current = _num(quote.get("current_price"))
+        change = _num(quote.get("price_change_from_prev_close"))
+        percent_change = _num(quote.get("percent_change_from_prev_close"))
+    else:
+        current, change, percent_change = None, None, None
+    if current is None:
+        current = points[-1]["price"]
+    previous_close = _num(quote.get("prev_close_price")) if isinstance(quote, dict) else None
+
+    return {
+        "ticker": ticker,
+        "points": points,
+        "price": {
+            "current": current,
+            "change": change,
+            "percent_change": percent_change,
+        },
+        "previous_close": previous_close,
+        "updated_at": quote.get("last_updated") if isinstance(quote, dict) else None,
     }
