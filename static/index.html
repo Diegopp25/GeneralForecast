@@ -35,6 +35,7 @@ input,button{font:inherit}
 .sidebar-divider{height:1px;width:100%;border:0;background:var(--line);margin:0}
 .btn{padding:8px 12px;border:0;border-radius:8px;background:var(--accent);color:#fff;font-weight:600;cursor:pointer}
 .btn.ghost{background:var(--bg);color:var(--text);border:1px solid var(--line)}
+.favorites-nav{width:100%;text-align:left}
 .menu-hide{align-self:flex-end;padding:4px 8px;font-size:13px}
 .menu-show{position:fixed;top:12px;left:12px;z-index:20}
 body.menu-hidden main{padding-top:60px}
@@ -84,6 +85,23 @@ dt{color:var(--muted)}dd{margin:0;text-align:right;font-weight:600;word-break:br
 .donut svg{width:150px;height:150px;flex:none}
 .donut .c{font-size:7px;font-weight:700;fill:var(--text);text-anchor:middle}.donut .s{font-size:3px;fill:var(--muted);text-anchor:middle}
 .lg{display:flex;flex-direction:column;gap:6px}.lg i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px}
+.favorites-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px}
+.favorites-heading h1{font-size:26px}
+.favorites-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px}
+.favorite-card{margin:0}
+.favorite-card header{margin-bottom:14px}
+.favorite-card h2{margin:0}
+.favorite-card .stock-link{padding:0;border:0;background:none;color:var(--accent);font:inherit;font-weight:700;cursor:pointer}
+.favorite-card .stock-name{display:block;color:var(--muted);font-size:12px}
+.favorite-card .price-summary{margin-bottom:16px}
+.favorite-range{margin-bottom:16px}
+.favorite-range-title{display:flex;justify-content:space-between;gap:8px;margin-bottom:6px;color:var(--muted);font-size:13px}
+.favorite-range-track{height:8px;position:relative;border-radius:99px;background:var(--line)}
+.favorite-range-track i{position:absolute;top:50%;width:12px;height:12px;border:2px solid var(--panel);border-radius:50%;background:var(--accent);transform:translate(-50%,-50%)}
+.favorite-range-values{display:flex;justify-content:space-between;margin-top:6px;font-weight:600;font-variant-numeric:tabular-nums}
+.favorite-card .donut{gap:12px}
+.favorite-card .donut svg{width:112px;height:112px}
+.favorite-card .lg{font-size:13px}
 .muted{color:var(--muted)}.err{color:var(--sell)}
 @media(max-width:760px){
  body{flex-direction:column}
@@ -97,6 +115,7 @@ dt{color:var(--muted)}dd{margin:0;text-align:right;font-weight:600;word-break:br
 <body>
 <aside id="sidebar">
   <button class="btn ghost menu-hide" id="hideMenu" aria-controls="sidebar" aria-expanded="true">Ocultar menú</button>
+  <button class="btn ghost favorites-nav" id="favoritesNav">Favoritos</button>
   <form id="search"><input id="q" placeholder="Buscar acción o empresa..." maxlength="80" autocomplete="off" aria-label="Buscar empresa o ticker"></form>
   <ul id="searchResults" role="listbox"></ul>
   <div id="searchErr" class="err" style="font-size:13px"></div>
@@ -116,7 +135,7 @@ const ES = {"Sector":"Sector","Industry":"Industria","Employees":"Empleados","Fo
 const tr = l => ES[l] || l;
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const formatPrice = n => Number(n).toLocaleString("es-ES", {minimumFractionDigits: 2, maximumFractionDigits: 4});
-let stocks = [], current = null, seq = 0, searchSeq = 0, searchTimer = null, matches = [];
+let stocks = [], current = null, activeView = "stock", seq = 0, searchSeq = 0, searchTimer = null, matches = [];
 
 async function api(path, opt) {
   const r = await fetch("/api" + path, opt);
@@ -135,10 +154,11 @@ function setMenuHidden(hidden) {
 
 $("#hideMenu").onclick = () => setMenuHidden(true);
 $("#showMenu").onclick = () => setMenuHidden(false);
+$("#favoritesNav").onclick = () => showFavorites();
 
 function renderList() {
   $("#list").innerHTML = stocks.map(stock =>
-    `<li class="${[stock.ticker === current ? "on" : "", scoreClass(stock.score)].filter(Boolean).join(" ")}" data-t="${esc(stock.ticker)}"><span>${esc(stock.ticker)}${stock.name ? `<small>${esc(stock.name)}</small>` : ""}</span><button class="x" data-del="${esc(stock.ticker)}" title="Quitar">×</button></li>`).join("");
+    `<li class="${[activeView === "stock" && stock.ticker === current ? "on" : "", scoreClass(stock.score)].filter(Boolean).join(" ")}" data-t="${esc(stock.ticker)}"><span>${esc(stock.ticker)}${stock.name ? `<small>${esc(stock.name)}</small>` : ""}</span><button class="x" data-del="${esc(stock.ticker)}" title="Quitar">×</button></li>`).join("");
 }
 
 function scoreClass(score) {
@@ -174,6 +194,53 @@ function donut(r) {
   const legend = ["buy", "hold", "sell"].map(k =>
     `<div><i style="background:var(--${k})"></i>${name[k]} <b>${r.pct[k] ?? 0}%</b>${r.counts[k] != null ? ` <span class="muted">(${r.counts[k]})</span>` : ""}</div>`).join("");
   return `<div class="donut"><svg viewBox="0 0 42 42">${arcs}<text class="c" x="21" y="22.5">${r.total ?? ""}</text><text class="s" x="21" y="27">analistas</text></svg><div class="lg">${legend}</div></div>`;
+}
+
+function favoriteCard(stock, data, error) {
+  if (error) return `<section class="card favorite-card"><header><div><h2>${esc(stock.ticker)}</h2><span class="stock-name">${esc(stock.name || "")}</span></div></header><p class="err">${esc(error)}</p></section>`;
+  const range = data.ranges.find(item => item.label === "52-week range");
+  const low = range && range.low != null ? Number(range.low) : null;
+  const high = range && range.high != null ? Number(range.high) : null;
+  const currentPrice = data.price && Number(data.price.current);
+  const position = low != null && high != null && Number.isFinite(currentPrice)
+    && high > low && currentPrice >= low && currentPrice <= high
+    ? `${(currentPrice - low) / (high - low) * 100}%`
+    : null;
+  const price = data.price && data.price.current != null
+    ? `<div class="price-summary"><span class="price-label">Precio actual</span><strong class="price-value">${formatPrice(data.price.current)}</strong>${data.price.percent_change != null ? `<span class="price-change ${data.price.percent_change >= 0 ? "up" : "down"}">${data.price.change == null ? "" : `${data.price.change > 0 ? "+" : ""}${formatPrice(data.price.change)} · `}${data.price.percent_change > 0 ? "+" : ""}${formatPrice(data.price.percent_change * 100)}%</span>` : ""}</div>`
+    : `<p class="muted favorite-range">Precio actual no disponible.</p>`;
+  const rangeView = range
+    ? `<div class="favorite-range"><div class="favorite-range-title"><span>Rango de 52 semanas</span></div><div class="favorite-range-track">${position == null ? "" : `<i style="left:${position}"></i>`}</div><div class="favorite-range-values"><span>${low == null ? "–" : formatPrice(low)}</span><span>${high == null ? "–" : formatPrice(high)}</span></div></div>`
+    : `<p class="muted favorite-range">Rango de 52 semanas no disponible.</p>`;
+  return `<section class="card favorite-card"><header><div><button class="stock-link" data-open="${esc(stock.ticker)}">${esc(stock.ticker)}</button><span class="stock-name">${esc(stock.name || "")}</span></div></header>${price}${rangeView}<h2>Calificación de analistas</h2>${donut(data.ratings)}</section>`;
+}
+
+async function showFavorites(refresh = false) {
+  activeView = "favorites";
+  renderList();
+  history.replaceState(null, "", "#favoritos");
+  const request = ++seq;
+  if (!stocks.length) {
+    $("#main").innerHTML = `<h1>Favoritos</h1><p class="muted">Aún no tienes acciones guardadas. Busca una acción para agregarla.</p>`;
+    return;
+  }
+  $("#main").innerHTML = `<div class="favorites-heading"><h1>Favoritos</h1><button class="btn ghost" id="refreshFavorites">Actualizar</button></div><div class="favorites-grid"><p class="muted">Cargando precios, rangos y calificaciones…</p></div>`;
+  $("#refreshFavorites").onclick = () => showFavorites(true);
+  const results = await Promise.all(stocks.map(async stock => {
+    try {
+      const data = await api(`/stocks/${encodeURIComponent(stock.ticker)}${refresh ? "?refresh=1" : ""}`);
+      return {stock, data};
+    } catch (error) {
+      return {stock, error: error.message};
+    }
+  }));
+  if (request !== seq || activeView !== "favorites") return;
+  $("#main").innerHTML = `<div class="favorites-heading"><h1>Favoritos</h1><button class="btn ghost" id="refreshFavorites">Actualizar</button></div><div class="favorites-grid">${results.map(result => favoriteCard(result.stock, result.data, result.error)).join("")}</div>`;
+  $("#refreshFavorites").onclick = () => showFavorites(true);
+  $("#main").onclick = event => {
+    const button = event.target.closest("button[data-open]");
+    if (button) select(button.dataset.open);
+  };
 }
 
 function scoreCard(t, ticker) {
@@ -261,6 +328,7 @@ function render(d) {
 }
 
 async function select(t, refresh = false) {
+  activeView = "stock";
   current = t; renderList(); history.replaceState(null, "", "#" + t);
   const my = ++seq;
   $("#main").innerHTML = `<p class="muted">Consultando ${esc(t)} en CNN… (puede tardar unos segundos)</p>`;
@@ -279,6 +347,7 @@ $("#list").onclick = async e => {
       replaceStocks(await api("/stocks/" + encodeURIComponent(del), {method: "DELETE"}));
       if (current === del) { current = null; $("#main").innerHTML = `<p class="muted">Selecciona una acción.</p>`; }
       renderList();
+      if (activeView === "favorites") showFavorites();
     } catch (err) { $("#searchErr").textContent = err.message; }
   } else if (li) select(li.dataset.t);
 };
@@ -332,6 +401,7 @@ $("#search").onsubmit = e => {
 (async () => {
   replaceStocks(await api("/stocks")); renderList();
   const h = location.hash.slice(1).toUpperCase();
+  if (h === "FAVORITOS") { showFavorites(); return; }
   const first = stocks.some(item => item.ticker === h) ? h : stocks[0]?.ticker;
   if (first) select(first);
 })();

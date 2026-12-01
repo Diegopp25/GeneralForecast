@@ -3,6 +3,8 @@
 Lee los datos clave, rangos y calificaciones de analistas de CNN Markets y los muestra en un panel
 con menú lateral que se puede ocultar y volver a mostrar. Busca por ticker o nombre de empresa,
 selecciona un resultado para agregarlo y quítalo con la `x`; la selección se guarda en `stocks.json`.
+La sección **Favoritos** reúne las acciones guardadas para comparar su precio actual, rango de 52
+semanas y calificaciones de analistas en una sola vista.
 
 La búsqueda usa la API pública de Yahoo Finance para encontrar tickers. Los datos del panel se
 consultan en la API de CNN desde Chromium; si esa API no está disponible, se usa Playwright para
