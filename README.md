@@ -1,23 +1,8 @@
-# Stock Board
+# General Forecast
+
+## Descripción
 
 **GeneralForecast** es una aplicación web que reúne en un solo panel la información clave de acciones de las bolsas de valores: precio actual, gráfica por período, rango de 52 semanas, calificaciones de analistas y, de forma opcional, el Smart Score y el pronóstico de precio a 12 meses de TipRanks. Su propósito es facilitar el seguimiento de una selección personal de acciones: marcar favoritas, comparar su evolución y calcular la ganancia o pérdida combinada según cuántas acciones de cada una de ellas se tenga, sin tener que saltar entre varias páginas financieras. Obtiene los datos de Yahoo Finance, CNN Markets y TipRanks, y funciona desde el computador o el celular.
-
-## Configurar TipRanks
-
-Las tarjetas Smart Score y pronóstico requieren una clave de API de TipRanks. Crea una clave en
-[mcp.tipranks.com/dev/signup](https://mcp.tipranks.com/dev/signup) y configúrala como variable de
-entorno; no la escribas en `stocks.json` ni en el código.
-
-En PowerShell, antes de iniciar la app:
-```powershell
-$env:TIPRANKS_API_KEY = "tr_live_tu_clave"
-python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
-```
-
-Sin la clave, el resto del panel seguirá disponible y las tarjetas indicarán cómo configurarla.
-TipRanks aplica límites de uso a su API. Abrir o actualizar el panel no consume llamadas de
-TipRanks; cada ticker se consulta solo bajo demanda y los resultados exitosos se reutilizan durante
-siete días. Obtener también Alto y Bajo puede requerir una segunda llamada por ticker.
 
 ## Arquitectura
 
@@ -40,11 +25,6 @@ Navegador (PC o celular)
             └─ Caché TipRanks: 7 días
 ```
 
-La interfaz está en `static/index.html`; las consultas web se gestionan en `app/fetcher.py`.
-La lista persiste en `stocks.json`, pero la caché se pierde al reiniciar el servidor. No usa una
-base de datos ni tiene autenticación. Si se expone a la red local con `--host 0.0.0.0`, úsalo
-solo en una red de confianza.
-
 ## Instalación (una vez)
 ```bash
 python -m venv .venv
@@ -65,6 +45,30 @@ Abre http://localhost:8000. Desde el celular: `http://IP-DE-TU-PC:8000`
 
 > Con `--host 0.0.0.0` cualquiera conectado a tu misma WiFi puede abrir el panel (no hay login).
 > Úsalo solo en redes de confianza.
+
+
+## Configurar TipRanks
+
+Las tarjetas Smart Score y pronóstico requieren una clave de API de TipRanks. Crea una clave en
+[mcp.tipranks.com/dev/signup](https://mcp.tipranks.com/dev/signup) y configúrala como variable de
+entorno; no la escribas en `stocks.json` ni en el código.
+
+En PowerShell, antes de iniciar la app:
+```powershell
+$env:TIPRANKS_API_KEY = "tr_live_tu_clave"
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+Sin la clave, el resto del panel seguirá disponible y las tarjetas indicarán cómo configurarla.
+TipRanks aplica límites de uso a su API. Abrir o actualizar el panel no consume llamadas de
+TipRanks; cada ticker se consulta solo bajo demanda y los resultados exitosos se reutilizan durante
+siete días. Obtener también Alto y Bajo puede requerir una segunda llamada por ticker.
+
+
+La interfaz está en `static/index.html`; las consultas web se gestionan en `app/fetcher.py`.
+La lista persiste en `stocks.json`, pero la caché se pierde al reiniciar el servidor. No usa una
+base de datos ni tiene autenticación. Si se expone a la red local con `--host 0.0.0.0`, úsalo
+solo en una red de confianza.
 
 ## Si CNN cambia su HTML
 Solo se toca `app/parser.py`. Prueba con `python -m pytest tests` (usa los HTML de ejemplo en `tests/samples/`).
