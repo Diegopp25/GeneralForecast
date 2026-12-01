@@ -35,7 +35,10 @@ def test_api(tmp_path, monkeypatch):
         assert c.post("/api/stocks", json={"ticker": "../x"}).status_code == 422
         d = c.get("/api/stocks/NVDA").json()
         assert d["ratings"]["total"] == 17 and d["facts"][0]["label"] == "Sector"
-        assert d["tipranks"]["error"] == "API no disponible"
+        assert "tipranks" not in d
+        tipranks = c.get("/api/stocks/NVDA/tipranks")
+        assert tipranks.status_code == 502
+        assert tipranks.json()["detail"] == "API no disponible"
         assert d["url"].endswith("/NVDA")
         assert c.delete("/api/stocks/NVDA").json() == [{"ticker": "DOCN", "name": ""}]
         assert c.get("/").status_code == 200
@@ -96,11 +99,17 @@ def test_stock_uses_cnn_api_when_available(tmp_path, monkeypatch):
         assert response.status_code == 200
         assert response.json()["facts"] == [{"label": "Sector", "value": "Technology"}]
         assert response.json()["ratings"] is None
-        assert response.json()["tipranks"] == {
+        assert "tipranks" not in response.json()
+        assert tipranks_calls == []
+
+        tipranks_response = c.get("/api/stocks/MSFT/tipranks")
+        assert tipranks_response.status_code == 200
+        assert tipranks_response.json()["tipranks"] == {
             "smart_score": {"value": 9.0, "label": "Outperform"},
             "forecast": {"high": 220.0, "average": 160.0, "low": 100.0},
         }
         assert c.get("/api/stocks/MSFT?refresh=1").status_code == 200
+        assert c.get("/api/stocks/MSFT/tipranks").status_code == 200
         assert tipranks_calls == ["MSFT"]
 
 

@@ -6,10 +6,11 @@ quítalo con la `x`; la selección se guarda en `stocks.json`.
 
 La búsqueda usa la API pública de Yahoo Finance para encontrar tickers. Los datos del panel se
 consultan en la API de CNN desde Chromium; si esa API no está disponible, se usa Playwright para
-leer la página de CNN como alternativa. El Smart Score y el pronóstico de precio a 12 meses se
-consultan en la API oficial de TipRanks y se almacenan en caché durante siete días para reducir el
-uso de cuota. Si el resumen no incluye los extremos, se consultan los objetivos de analistas para
-obtener los valores Alto y Bajo.
+leer la página de CNN como alternativa. El Smart Score y el pronóstico de precio a 12 meses son
+opcionales: se consultan en la API oficial de TipRanks solo cuando se pulsa «Consultar TipRanks».
+Los resultados exitosos se almacenan en caché durante siete días para reducir el uso de cuota. Si
+el resumen no incluye los extremos, se consultan los objetivos de analistas para obtener los valores
+Alto y Bajo.
 
 ## Configurar TipRanks
 
@@ -24,8 +25,9 @@ python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
 Sin la clave, el resto del panel seguirá disponible y las tarjetas indicarán cómo configurarla.
-TipRanks aplica límites de uso a su API; la consulta de cada ticker se reutiliza durante siete días.
-Obtener también Alto y Bajo puede requerir una segunda llamada por ticker.
+TipRanks aplica límites de uso a su API. Abrir o actualizar el panel no consume llamadas de
+TipRanks; cada ticker se consulta solo bajo demanda y los resultados exitosos se reutilizan durante
+siete días. Obtener también Alto y Bajo puede requerir una segunda llamada por ticker.
 
 ## Arquitectura
 
@@ -40,7 +42,7 @@ Navegador (PC o celular)
             ├─ Búsqueda de acciones: API pública de Yahoo Finance
             ├─ Datos de mercado: API de CNN desde Chromium
             │    └─ Alternativa: Playwright renderiza la página de CNN
-            ├─ Smart Score y objetivos: API oficial de TipRanks
+            ├─ Smart Score y objetivos: API oficial de TipRanks (bajo demanda)
             ├─ Interpretación de datos: app/parser.py
             ├─ Lista de acciones: stocks.json
             ├─ Caché CNN: 10 minutos

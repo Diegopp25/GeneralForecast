@@ -73,6 +73,9 @@ dt{color:var(--muted)}dd{margin:0;text-align:right;font-weight:600;word-break:br
 .forecast-value strong{display:block;font-variant-numeric:tabular-nums}
 .forecast-up,.forecast-down{font-size:12px;font-weight:600}
 .forecast-up{color:var(--buy)}.forecast-down{color:var(--sell)}
+.tipranks-panel{margin-top:16px}
+.tipranks-panel p{margin:0 0 12px}
+.tipranks-results{margin-top:16px}
 .donut{display:flex;align-items:center;gap:20px;flex-wrap:wrap}
 .donut svg{width:150px;height:150px;flex:none}
 .donut .c{font-size:7px;font-weight:700;fill:var(--text);text-anchor:middle}.donut .s{font-size:3px;fill:var(--muted);text-anchor:middle}
@@ -204,11 +207,39 @@ function render(d) {
       <section class="card"><h2>Rangos de precio</h2>${ranges}</section>
       <section class="card"><h2>Calificación de analistas</h2>${donut(d.ratings)}</section>
     </div>
-    <div class="insights-grid">${scoreCard(d.tipranks, d.ticker)}${forecastCard(d.tipranks, d.price)}</div>`;
+    <section class="card tipranks-panel">
+      <h2>Datos opcionales de TipRanks</h2>
+      <p class="muted">Smart Score y pronóstico a 12 meses. No se consulta TipRanks hasta que pulses el botón.</p>
+      <button class="btn ghost" id="loadTipRanks">Consultar TipRanks</button>
+      <div class="tipranks-results" id="tipranksResults"></div>
+    </section>`;
   if (d.description) {
     $("#main").insertAdjacentHTML("beforeend", `<section class="card about"><h2>Acerca de</h2><p>${esc(d.description)}</p></section>`);
   }
   $("#refresh").onclick = () => select(d.ticker, true);
+  $("#loadTipRanks").onclick = async e => {
+    const button = e.currentTarget;
+    const requestSeq = seq;
+    button.disabled = true;
+    button.textContent = "Consultando TipRanks…";
+    $("#tipranksResults").innerHTML = `<p class="muted">Cargando datos de TipRanks…</p>`;
+    try {
+      const result = await api(`/stocks/${encodeURIComponent(d.ticker)}/tipranks`);
+      if (requestSeq !== seq) return;
+      rememberScore(d.ticker, result.tipranks);
+      $("#tipranksResults").innerHTML =
+        `<div class="insights-grid">${scoreCard(result.tipranks, d.ticker)}${forecastCard(result.tipranks, d.price)}</div>`;
+    } catch (error) {
+      if (requestSeq === seq) {
+        $("#tipranksResults").innerHTML = `<p class="err">${esc(error.message)}</p>`;
+      }
+    } finally {
+      if (requestSeq === seq) {
+        button.disabled = false;
+        button.textContent = "Consultar TipRanks";
+      }
+    }
+  };
 }
 
 async function select(t, refresh = false) {
@@ -217,7 +248,7 @@ async function select(t, refresh = false) {
   $("#main").innerHTML = `<p class="muted">Consultando ${esc(t)} en CNN… (puede tardar unos segundos)</p>`;
   try {
     const d = await api(`/stocks/${encodeURIComponent(t)}${refresh ? "?refresh=1" : ""}`);
-    if (my === seq) { rememberScore(t, d.tipranks); render(d); }
+    if (my === seq) render(d);
   } catch (e) {
     if (my === seq) { $("#main").innerHTML = `<p class="err">${esc(e.message)}</p><button class="btn ghost" id="retry">Reintentar</button>`; $("#retry").onclick = () => select(t, true); }
   }

@@ -144,21 +144,28 @@ async def get_stock(ticker: str, refresh: bool = False):
                     f"No pude leer {t} en CNN. API: {api_error}; "
                     f"alternativa Playwright: {fallback_error}",
                 ) from fallback_error
-        tipranks_hit = tipranks_cache.get(t)
-        if tipranks_hit and time.time() - tipranks_hit[0] < TIPRANKS_TTL:
-            data["tipranks"] = tipranks_hit[1]
-        else:
-            try:
-                tipranks_data = parser.parse_tipranks_data(
-                    await fetcher.fetch_tipranks_data(t), t
-                )
-                data["tipranks"] = tipranks_data
-                tipranks_cache[t] = (time.time(), tipranks_data)
-            except (fetcher.TipRanksApiError, ValueError, TypeError) as tipranks_error:
-                data["tipranks"] = {"error": str(tipranks_error)}
     data.update(url=URL.format(t=t), fetched_at=datetime.now(timezone.utc).isoformat())
     cache[t] = (time.time(), data)
     return data
+
+
+@app.get("/api/stocks/{ticker}/tipranks")
+async def get_stock_tipranks(ticker: str):
+    t = norm(ticker)
+    hit = tipranks_cache.get(t)
+    if hit and time.time() - hit[0] < TIPRANKS_TTL:
+        return {"ticker": t, "tipranks": hit[1]}
+
+    async with sem:
+        hit = tipranks_cache.get(t)
+        if hit and time.time() - hit[0] < TIPRANKS_TTL:
+            return {"ticker": t, "tipranks": hit[1]}
+        try:
+            data = parser.parse_tipranks_data(await fetcher.fetch_tipranks_data(t), t)
+        except (fetcher.TipRanksApiError, ValueError, TypeError) as error:
+            raise HTTPException(502, str(error)) from error
+        tipranks_cache[t] = (time.time(), data)
+        return {"ticker": t, "tipranks": data}
 
 
 app.mount("/", StaticFiles(directory=BASE / "static", html=True), name="static")
