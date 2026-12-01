@@ -46,9 +46,13 @@ def load() -> list[dict]:
     items = []
     for item in stored:
         if isinstance(item, str):
-            items.append({"ticker": norm(item), "name": ""})
+            items.append({"ticker": norm(item), "name": "", "favorite": False})
         elif isinstance(item, dict):
-            items.append({"ticker": norm(item["ticker"]), "name": str(item.get("name", ""))})
+            items.append({
+                "ticker": norm(item["ticker"]),
+                "name": str(item.get("name", "")),
+                "favorite": bool(item.get("favorite", False)),
+            })
         else:
             raise ValueError("Formato no válido en stocks.json")
     return items
@@ -61,6 +65,10 @@ def save(items: list[dict]):
 class NewStock(BaseModel):
     ticker: str
     name: str = ""
+
+
+class FavoriteUpdate(BaseModel):
+    favorite: bool
 
 
 @app.get("/api/stocks")
@@ -108,12 +116,24 @@ def add_stock(body: NewStock):
     name = body.name.strip()[:160]
     existing = next((item for item in items if item["ticker"] == t), None)
     if existing is None:
-        items.append({"ticker": t, "name": name})
+        items.append({"ticker": t, "name": name, "favorite": False})
         save(items)
     elif name and not existing["name"]:
         existing["name"] = name
         save(items)
     return load()
+
+
+@app.patch("/api/stocks/{ticker}/favorite")
+def update_favorite(ticker: str, body: FavoriteUpdate):
+    t = norm(ticker)
+    items = load()
+    stock = next((item for item in items if item["ticker"] == t), None)
+    if stock is None:
+        raise HTTPException(404, "Acción no encontrada")
+    stock["favorite"] = body.favorite
+    save(items)
+    return {"ticker": t, "favorite": stock["favorite"]}
 
 
 @app.delete("/api/stocks/{ticker}")

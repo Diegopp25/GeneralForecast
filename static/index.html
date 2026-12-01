@@ -23,6 +23,9 @@ aside h2{margin:0;font-size:13px;letter-spacing:.08em;text-transform:uppercase;c
 #list li>span{display:flex;flex-direction:column;min-width:0;line-height:1.3}
 #list li small{font-size:11px;font-weight:400;opacity:.75;overflow:hidden;text-overflow:ellipsis}
 .x{background:none;border:0;color:inherit;opacity:.5;font-size:18px;cursor:pointer;padding:0 4px}.x:hover{opacity:1}
+.favorite-toggle{background:none;border:0;color:inherit;opacity:.6;font-size:18px;line-height:1;cursor:pointer;padding:2px}
+.favorite-toggle[aria-pressed="true"]{color:#e5a900;opacity:1}
+.favorite-action{padding:4px 8px;font-size:13px}
 input,button{font:inherit}
 #search input{width:100%;min-width:0;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--text)}
 #searchResults{max-height:240px;overflow:auto;list-style:none;margin:-6px 0 0;padding:0}
@@ -158,7 +161,7 @@ $("#favoritesNav").onclick = () => showFavorites();
 
 function renderList() {
   $("#list").innerHTML = stocks.map(stock =>
-    `<li class="${[activeView === "stock" && stock.ticker === current ? "on" : "", scoreClass(stock.score)].filter(Boolean).join(" ")}" data-t="${esc(stock.ticker)}"><span>${esc(stock.ticker)}${stock.name ? `<small>${esc(stock.name)}</small>` : ""}</span><button class="x" data-del="${esc(stock.ticker)}" title="Quitar">×</button></li>`).join("");
+    `<li class="${[activeView === "stock" && stock.ticker === current ? "on" : "", scoreClass(stock.score)].filter(Boolean).join(" ")}" data-t="${esc(stock.ticker)}"><span>${esc(stock.ticker)}${stock.name ? `<small>${esc(stock.name)}</small>` : ""}</span><button class="favorite-toggle" data-favorite="${esc(stock.ticker)}" aria-label="${stock.favorite ? "Quitar de favoritos" : "Marcar como favorita"}" aria-pressed="${Boolean(stock.favorite)}" title="${stock.favorite ? "Quitar de favoritos" : "Marcar como favorita"}">${stock.favorite ? "★" : "☆"}</button><button class="x" data-del="${esc(stock.ticker)}" title="Quitar">×</button></li>`).join("");
 }
 
 function scoreClass(score) {
@@ -182,6 +185,28 @@ function replaceStocks(items) {
   stocks = items.map(stock => ({...stock, score: scores.get(stock.ticker)}));
 }
 
+async function updateFavorite(ticker, favorite) {
+  const result = await api(`/stocks/${encodeURIComponent(ticker)}/favorite`, {
+    method: "PATCH",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({favorite}),
+  });
+  const stock = stocks.find(item => item.ticker === ticker);
+  if (stock) stock.favorite = result.favorite;
+  renderList();
+  if (activeView === "favorites") {
+    showFavorites();
+  } else if (current === ticker) {
+    const button = $("#toggleFavorite");
+    if (button) {
+      button.textContent = result.favorite ? "★ En favoritos" : "☆ Añadir a favoritos";
+      button.setAttribute("aria-pressed", String(result.favorite));
+    }
+    const message = $("#favoriteError");
+    if (message) message.textContent = "";
+  }
+}
+
 function donut(r) {
   if (!r) return `<p class="muted">Sin calificaciones de analistas para este ticker.</p>`;
   let off = 25;
@@ -197,7 +222,8 @@ function donut(r) {
 }
 
 function favoriteCard(stock, data, error) {
-  if (error) return `<section class="card favorite-card"><header><div><h2>${esc(stock.ticker)}</h2><span class="stock-name">${esc(stock.name || "")}</span></div></header><p class="err">${esc(error)}</p></section>`;
+  const favoriteButton = `<button class="favorite-toggle" data-favorite="${esc(stock.ticker)}" aria-label="Quitar de favoritos" aria-pressed="true" title="Quitar de favoritos">★</button>`;
+  if (error) return `<section class="card favorite-card"><header><div><h2>${esc(stock.ticker)}</h2><span class="stock-name">${esc(stock.name || "")}</span></div>${favoriteButton}</header><p class="err">${esc(error)}</p></section>`;
   const range = data.ranges.find(item => item.label === "52-week range");
   const low = range && range.low != null ? Number(range.low) : null;
   const high = range && range.high != null ? Number(range.high) : null;
@@ -212,7 +238,7 @@ function favoriteCard(stock, data, error) {
   const rangeView = range
     ? `<div class="favorite-range"><div class="favorite-range-title"><span>Rango de 52 semanas</span></div><div class="favorite-range-track">${position == null ? "" : `<i style="left:${position}"></i>`}</div><div class="favorite-range-values"><span>${low == null ? "–" : formatPrice(low)}</span><span>${high == null ? "–" : formatPrice(high)}</span></div></div>`
     : `<p class="muted favorite-range">Rango de 52 semanas no disponible.</p>`;
-  return `<section class="card favorite-card"><header><div><button class="stock-link" data-open="${esc(stock.ticker)}">${esc(stock.ticker)}</button><span class="stock-name">${esc(stock.name || "")}</span></div></header>${price}${rangeView}<h2>Calificación de analistas</h2>${donut(data.ratings)}</section>`;
+  return `<section class="card favorite-card"><header><div><button class="stock-link" data-open="${esc(stock.ticker)}">${esc(stock.ticker)}</button><span class="stock-name">${esc(stock.name || "")}</span></div>${favoriteButton}</header>${price}${rangeView}<h2>Calificación de analistas</h2>${donut(data.ratings)}</section>`;
 }
 
 async function showFavorites(refresh = false) {
@@ -220,13 +246,17 @@ async function showFavorites(refresh = false) {
   renderList();
   history.replaceState(null, "", "#favoritos");
   const request = ++seq;
-  if (!stocks.length) {
-    $("#main").innerHTML = `<h1>Favoritos</h1><p class="muted">Aún no tienes acciones guardadas. Busca una acción para agregarla.</p>`;
+  const favorites = stocks.filter(stock => stock.favorite);
+  if (!favorites.length) {
+    const message = stocks.length
+      ? "Aún no has marcado acciones como favoritas. Usa ☆ junto a una acción para agregarla aquí."
+      : "Aún no tienes acciones guardadas. Busca una acción para agregarla.";
+    $("#main").innerHTML = `<h1>Favoritos</h1><p class="muted">${message}</p>`;
     return;
   }
-  $("#main").innerHTML = `<div class="favorites-heading"><h1>Favoritos</h1><button class="btn ghost" id="refreshFavorites">Actualizar</button></div><div class="favorites-grid"><p class="muted">Cargando precios, rangos y calificaciones…</p></div>`;
+  $("#main").innerHTML = `<div class="favorites-heading"><h1>Favoritos</h1><button class="btn ghost" id="refreshFavorites">Actualizar</button></div><p class="err" id="favoriteError" aria-live="polite"></p><div class="favorites-grid"><p class="muted">Cargando precios, rangos y calificaciones…</p></div>`;
   $("#refreshFavorites").onclick = () => showFavorites(true);
-  const results = await Promise.all(stocks.map(async stock => {
+  const results = await Promise.all(favorites.map(async stock => {
     try {
       const data = await api(`/stocks/${encodeURIComponent(stock.ticker)}${refresh ? "?refresh=1" : ""}`);
       return {stock, data};
@@ -235,9 +265,18 @@ async function showFavorites(refresh = false) {
     }
   }));
   if (request !== seq || activeView !== "favorites") return;
-  $("#main").innerHTML = `<div class="favorites-heading"><h1>Favoritos</h1><button class="btn ghost" id="refreshFavorites">Actualizar</button></div><div class="favorites-grid">${results.map(result => favoriteCard(result.stock, result.data, result.error)).join("")}</div>`;
+  $("#main").innerHTML = `<div class="favorites-heading"><h1>Favoritos</h1><button class="btn ghost" id="refreshFavorites">Actualizar</button></div><p class="err" id="favoriteError" aria-live="polite"></p><div class="favorites-grid">${results.map(result => favoriteCard(result.stock, result.data, result.error)).join("")}</div>`;
   $("#refreshFavorites").onclick = () => showFavorites(true);
   $("#main").onclick = event => {
+    const favoriteButton = event.target.closest("button[data-favorite]");
+    if (favoriteButton) {
+      const ticker = favoriteButton.dataset.favorite;
+      const stock = stocks.find(item => item.ticker === ticker);
+      if (stock) updateFavorite(ticker, false).catch(error => {
+        $("#favoriteError").textContent = error.message;
+      });
+      return;
+    }
     const button = event.target.closest("button[data-open]");
     if (button) select(button.dataset.open);
   };
@@ -277,6 +316,7 @@ function forecastCard(t, price) {
 }
 
 function render(d) {
+  const isFavorite = Boolean(stocks.find(stock => stock.ticker === d.ticker)?.favorite);
   const facts = d.facts.map(f => `<dt>${esc(tr(f.label))}</dt><dd>${f.href ? `<a href="${esc(f.href)}" target="_blank" rel="noopener">${esc(f.value)}</a>` : esc(f.value)}</dd>`).join("");
   const ranges = d.ranges.map(r => `<div class="range"><div class="top"><span>${esc(tr(r.label))}</span></div><div class="bar"></div><div class="nums"><span>${r.low ?? "–"}</span><span>${r.high ?? "–"}</span></div></div>`).join("") || `<p class="muted">Sin datos.</p>`;
   const price = d.price && d.price.current != null
@@ -284,7 +324,7 @@ function render(d) {
     : "";
   $("#main").innerHTML = `
     <header>
-      <div class="stock-heading"><div><h1>${esc(d.ticker)}</h1><a href="${esc(d.url)}" target="_blank" rel="noopener">Ver en CNN ↗</a></div>${price}</div>
+      <div class="stock-heading"><div><h1>${esc(d.ticker)}</h1><a href="${esc(d.url)}" target="_blank" rel="noopener">Ver en CNN ↗</a> <button class="btn ghost favorite-action" id="toggleFavorite" aria-pressed="${isFavorite}">${isFavorite ? "★ En favoritos" : "☆ Añadir a favoritos"}</button><p class="err" id="favoriteError" aria-live="polite"></p></div>${price}</div>
       <div class="meta">Actualizado ${new Date(d.fetched_at).toLocaleTimeString()} <button class="btn ghost" id="refresh">Actualizar</button></div>
     </header>
     <div class="grid">
@@ -302,6 +342,18 @@ function render(d) {
     $("#main").insertAdjacentHTML("beforeend", `<section class="card about"><h2>Acerca de</h2><p>${esc(d.description)}</p></section>`);
   }
   $("#refresh").onclick = () => select(d.ticker, true);
+  $("#toggleFavorite").onclick = async () => {
+    const button = $("#toggleFavorite");
+    const stock = stocks.find(item => item.ticker === d.ticker);
+    button.disabled = true;
+    try {
+      await updateFavorite(d.ticker, !Boolean(stock && stock.favorite));
+    } catch (error) {
+      $("#favoriteError").textContent = error.message;
+    } finally {
+      if (button.isConnected) button.disabled = false;
+    }
+  };
   $("#loadTipRanks").onclick = async e => {
     const button = e.currentTarget;
     const requestSeq = seq;
@@ -341,7 +393,24 @@ async function select(t, refresh = false) {
 }
 
 $("#list").onclick = async e => {
-  const del = e.target.dataset.del, li = e.target.closest("li");
+  const favoriteButton = e.target.closest("button[data-favorite]");
+  const li = e.target.closest("li");
+  if (favoriteButton) {
+    const ticker = favoriteButton.dataset.favorite;
+    const stock = stocks.find(item => item.ticker === ticker);
+    if (stock) {
+      favoriteButton.disabled = true;
+      try {
+        await updateFavorite(ticker, !stock.favorite);
+      } catch (err) {
+        $("#searchErr").textContent = err.message;
+      } finally {
+        favoriteButton.disabled = false;
+      }
+    }
+    return;
+  }
+  const del = e.target.closest("button[data-del]")?.dataset.del;
   if (del) {
     try {
       replaceStocks(await api("/stocks/" + encodeURIComponent(del), {method: "DELETE"}));

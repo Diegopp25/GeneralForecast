@@ -29,8 +29,8 @@ def test_api(tmp_path, monkeypatch):
     with TestClient(main.app) as c:
         added = c.post("/api/stocks", json={"ticker": "nvda", "name": "NVIDIA Corporation"})
         assert added.json() == [
-            {"ticker": "DOCN", "name": ""},
-            {"ticker": "NVDA", "name": "NVIDIA Corporation"},
+            {"ticker": "DOCN", "name": "", "favorite": False},
+            {"ticker": "NVDA", "name": "NVIDIA Corporation", "favorite": False},
         ]
         assert c.post("/api/stocks", json={"ticker": "../x"}).status_code == 422
         d = c.get("/api/stocks/NVDA").json()
@@ -40,8 +40,34 @@ def test_api(tmp_path, monkeypatch):
         assert tipranks.status_code == 502
         assert tipranks.json()["detail"] == "API no disponible"
         assert d["url"].endswith("/NVDA")
-        assert c.delete("/api/stocks/NVDA").json() == [{"ticker": "DOCN", "name": ""}]
+        assert c.delete("/api/stocks/NVDA").json() == [
+            {"ticker": "DOCN", "name": "", "favorite": False},
+        ]
         assert c.get("/").status_code == 200
+
+
+def test_favorites_are_persisted_separately_from_selected_stocks(tmp_path, monkeypatch):
+    monkeypatch.setattr(fetcher, "start", noop)
+    monkeypatch.setattr(fetcher, "stop", noop)
+    monkeypatch.setattr(main, "STOCKS_FILE", tmp_path / "stocks.json")
+    (tmp_path / "stocks.json").write_text(
+        '[{"ticker":"DOCN","name":"DigitalOcean"},'
+        '{"ticker":"PL","name":"Planet Labs","favorite":true}]'
+    )
+
+    with TestClient(main.app) as c:
+        assert c.get("/api/stocks").json() == [
+            {"ticker": "DOCN", "name": "DigitalOcean", "favorite": False},
+            {"ticker": "PL", "name": "Planet Labs", "favorite": True},
+        ]
+        assert c.patch("/api/stocks/DOCN/favorite", json={"favorite": True}).json() == {
+            "ticker": "DOCN", "favorite": True,
+        }
+        assert c.patch("/api/stocks/PL/favorite", json={"favorite": False}).json() == {
+            "ticker": "PL", "favorite": False,
+        }
+        assert [stock["favorite"] for stock in c.get("/api/stocks").json()] == [True, False]
+        assert c.patch("/api/stocks/MISSING/favorite", json={"favorite": True}).status_code == 404
 
 
 def test_search_endpoint(monkeypatch):
