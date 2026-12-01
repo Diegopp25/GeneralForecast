@@ -98,6 +98,28 @@ def test_parse_tipranks_score_and_forecast():
     }
 
 
+def test_parse_tipranks_derives_high_and_low_from_analyst_targets():
+    result = parser.parse_tipranks_data({
+        "_assets_data": {
+            "ticker": "DOCN",
+            "smart_score": 9,
+            "average_price_target": 160,
+        },
+        "_analyst_ratings": {
+            "ratings": [
+                {"ticker": "DOCN", "price_target": 100},
+                {"ticker": "DOCN", "price_target": 220},
+                {"ticker": "PL", "price_target": 500},
+            ],
+        },
+    }, "DOCN")
+
+    assert result == {
+        "smart_score": {"value": 9.0, "label": None},
+        "forecast": {"high": 220.0, "average": 160.0, "low": 100.0},
+    }
+
+
 def test_parse_tipranks_rejects_mismatched_ticker():
     try:
         parser.parse_tipranks_data({"ticker": "PL", "smart_score": 8}, "DOCN")

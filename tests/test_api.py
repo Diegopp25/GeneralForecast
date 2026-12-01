@@ -1,8 +1,9 @@
+import asyncio
 import json
 from pathlib import Path
 from contextlib import asynccontextmanager
 from fastapi.testclient import TestClient
-from app import main, fetcher
+from app import main, fetcher, parser
 
 S = Path(__file__).parent / "samples"
 HTML = (S / "keyfacts_DOCN.html").read_text() + (S / "donut_ANT.html").read_text()
@@ -107,11 +108,40 @@ def test_tipranks_requires_an_api_key(monkeypatch):
     monkeypatch.delenv("TIPRANKS_API_KEY", raising=False)
 
     try:
-        fetcher._call_tipranks_tool("DOCN")
+        fetcher._call_tipranks_tool("get_assets_data", {"tickers": "DOCN"})
     except fetcher.TipRanksApiError as error:
         assert "TIPRANKS_API_KEY" in str(error)
     else:
         raise AssertionError("La consulta debe informar cuando falta la clave de API.")
+
+
+def test_tipranks_fetches_individual_targets_when_range_is_missing(monkeypatch):
+    calls = []
+
+    def fake_call(tool_name, arguments):
+        calls.append((tool_name, arguments))
+        if tool_name == "get_assets_data":
+            return {
+                "ticker": "DOCN",
+                "smart_score": 9,
+                "average_price_target": 160,
+            }
+        return {"ratings": [
+            {"ticker": "DOCN", "price_target": 100},
+            {"ticker": "DOCN", "price_target": 220},
+        ]}
+
+    monkeypatch.setattr(fetcher, "_call_tipranks_tool", fake_call)
+
+    result = asyncio.run(fetcher.fetch_tipranks_data("DOCN"))
+
+    assert calls == [
+        ("get_assets_data", {"tickers": "DOCN"}),
+        ("get_recent_analyst_ratings", {"tickers": "DOCN"}),
+    ]
+    assert parser.parse_tipranks_data(result, "DOCN")["forecast"] == {
+        "high": 220.0, "average": 160.0, "low": 100.0,
+    }
 
 
 def test_tipranks_mcp_client_uses_official_tool(monkeypatch):
@@ -154,7 +184,7 @@ def test_tipranks_mcp_client_uses_official_tool(monkeypatch):
     monkeypatch.setenv("TIPRANKS_API_KEY", "test-key")
     monkeypatch.setattr(fetcher, "urlopen", fake_urlopen)
 
-    result = fetcher._call_tipranks_tool("DOCN")
+    result = fetcher._call_tipranks_tool("get_assets_data", {"tickers": "DOCN"})
 
     assert result["ticker"] == "DOCN"
     assert [call[0]["method"] for call in calls] == [

@@ -52,7 +52,7 @@ dt{color:var(--muted)}dd{margin:0;text-align:right;font-weight:600;word-break:br
 .range .nums{display:flex;justify-content:space-between;font-weight:600;margin-top:6px}
 .insights-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:16px}
 .score-description{margin-bottom:18px!important}
-.score-meter{position:relative;padding-top:32px;margin:0 0 14px}
+.score-meter{position:relative;padding-top:54px;margin:0 0 14px}
 .score-scale{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:3px}
 .score-scale i{height:12px;background:#d50000}.score-scale i:nth-child(n+4):nth-child(-n+6){background:#e5a900}.score-scale i:nth-child(n+7){background:#008561}
 .score-marker{position:absolute;top:0;transform:translateX(-50%);min-width:52px;padding:2px 6px;background:#008561;color:#fff;text-align:center;font-size:26px;font-weight:700;line-height:1.35}
@@ -157,7 +157,7 @@ function forecastCard(t, price) {
     return `<div class="forecast-value"><span>${item.label}</span><strong>${formatPrice(target)}</strong>${change == null ? "" : `<small class="${change >= 0 ? "forecast-up" : "forecast-down"}">${change > 0 ? "+" : ""}${formatPrice(change)}%</small>`}</div>`;
   }).join("");
   const labels = targets.map(item => f[item.key] == null ? "" : `<text x="324" y="${item.y + 4}">${item.label}</text>`).join("");
-  return `<section class="card"><h2>Pronóstico de la acción a 1 año</h2><svg class="forecast-chart" viewBox="0 0 420 176" role="img" aria-label="Pronóstico a 12 meses"><line x1="140" y1="14" x2="140" y2="160" stroke="var(--line)" stroke-dasharray="3 5"/>${points}<text x="8" y="81">Precio actual</text><text x="8" y="101">${currentPrice > 0 ? formatPrice(currentPrice) : "–"}</text>${labels}</svg><div class="forecast-values">${values}</div><p class="muted" style="margin-top:10px;font-size:12px">Consenso de analistas de TipRanks a 12 meses; son estimaciones, no garantías.</p></section>`;
+  return `<section class="card"><h2>Pronóstico de la acción a 1 año</h2><svg class="forecast-chart" viewBox="0 0 420 176" role="img" aria-label="Pronóstico a 12 meses"><line x1="140" y1="14" x2="140" y2="160" stroke="var(--line)" stroke-dasharray="3 5"/>${points}<text x="8" y="81">Precio actual</text><text x="8" y="101">${currentPrice > 0 ? formatPrice(currentPrice) : "–"}</text>${labels}</svg><div class="forecast-values">${values}</div>${t.forecast_error ? `<p class="err" style="margin-top:10px;font-size:12px">${esc(t.forecast_error)}</p>` : ""}<p class="muted" style="margin-top:10px;font-size:12px">Consenso de analistas de TipRanks a 12 meses; son estimaciones, no garantías.</p></section>`;
 }
 
 function render(d) {

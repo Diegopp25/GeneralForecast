@@ -6,6 +6,7 @@ import json
 import os
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
+from . import parser
 
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/124.0 Safari/537.36")
@@ -138,7 +139,7 @@ def _mcp_response(response, request_id):
     return message.get("result")
 
 
-def _call_tipranks_tool(ticker):
+def _call_tipranks_tool(tool_name, arguments):
     api_key = os.environ.get("TIPRANKS_API_KEY", "").strip()
     if not api_key:
         raise TipRanksApiError(
@@ -196,7 +197,7 @@ def _call_tipranks_tool(ticker):
         "jsonrpc": "2.0",
         "id": 2,
         "method": "tools/call",
-        "params": {"name": "get_assets_data", "arguments": {"tickers": ticker}},
+        "params": {"name": tool_name, "arguments": arguments},
     }, 2)
 
     if not isinstance(result, dict):
@@ -221,4 +222,17 @@ def _call_tipranks_tool(ticker):
 
 
 async def fetch_tipranks_data(ticker: str):
-    return await asyncio.to_thread(_call_tipranks_tool, ticker)
+    asset_data = await asyncio.to_thread(
+        _call_tipranks_tool, "get_assets_data", {"tickers": ticker}
+    )
+    if not parser.needs_forecast_extremes(asset_data, ticker):
+        return asset_data
+
+    result = {"_assets_data": asset_data}
+    try:
+        result["_analyst_ratings"] = await asyncio.to_thread(
+            _call_tipranks_tool, "get_recent_analyst_ratings", {"tickers": ticker}
+        )
+    except TipRanksApiError as error:
+        result["_analyst_ratings_error"] = str(error)
+    return result

@@ -70,8 +70,46 @@ def _tipranks_stock(data, ticker):
     return data
 
 
+def _analyst_target_values(data, ticker):
+    if isinstance(data, list):
+        values = []
+        for item in data:
+            values.extend(_analyst_target_values(item, ticker))
+        return values
+    if not isinstance(data, dict):
+        return []
+
+    symbol = str(_pick(data, "ticker", "symbol") or "").upper()
+    if symbol and symbol != ticker:
+        return []
+    target = _target_number(_pick(
+        data, "price_target", "priceTarget", "target_price", "targetPrice", "target",
+    ))
+    if target is not None:
+        return [target]
+
+    values = []
+    for key in ("ratings", "analyst_ratings", "analystRatings", "analysts",
+                "data", "results", "items"):
+        nested = data.get(key)
+        if nested is not None:
+            values.extend(_analyst_target_values(nested, ticker))
+    if ticker in data:
+        values.extend(_analyst_target_values(data[ticker], ticker))
+    return values
+
+
+def needs_forecast_extremes(data, ticker):
+    forecast = parse_tipranks_data(data, ticker)["forecast"] or {}
+    return forecast.get("high") is None or forecast.get("low") is None
+
+
 def parse_tipranks_data(data, ticker):
-    stock = _tipranks_stock(data, ticker)
+    is_combined = isinstance(data, dict) and "_assets_data" in data
+    stock_data = data["_assets_data"] if is_combined else data
+    analyst_data = data.get("_analyst_ratings") if is_combined else None
+    forecast_error = data.get("_analyst_ratings_error") if is_combined else None
+    stock = _tipranks_stock(stock_data, ticker)
     if stock is None:
         raise ValueError(f"TipRanks no devolvió datos para {ticker}.")
 
@@ -130,16 +168,27 @@ def parse_tipranks_data(data, ticker):
             "priceTargetLow", "low_target", "lowTarget", "target_low", "targetLow",
         ))
 
+    if analyst_data is not None and (high is None or low is None):
+        targets = _analyst_target_values(analyst_data, ticker)
+        if len(targets) >= 2:
+            high = high if high is not None else max(targets)
+            low = low if low is not None else min(targets)
+        elif not forecast_error:
+            forecast_error = "TipRanks no devolvió suficientes objetivos de analistas para mostrar Alto y Bajo."
+
     if score is None and average is None and high is None and low is None:
         raise ValueError(f"TipRanks no devolvió Smart Score ni pronóstico para {ticker}.")
 
     forecast = {"high": high, "average": average, "low": low}
     if high is not None and low is not None and high < low:
         raise ValueError(f"TipRanks devolvió un rango de pronóstico no válido para {ticker}.")
-    return {
+    result = {
         "smart_score": {"value": score, "label": score_label} if score is not None else None,
         "forecast": forecast if any(value is not None for value in forecast.values()) else None,
     }
+    if forecast_error:
+        result["forecast_error"] = str(forecast_error)
+    return result
 
 
 def parse_keyfacts(soup):
