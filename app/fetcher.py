@@ -3,7 +3,17 @@ así que un simple requests.get() no trae los valores."""
 
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/124.0 Safari/537.36")
+STOCK_URL = "https://edition.cnn.com/markets/stocks/{ticker}"
+API_BASE = "https://production.dataviz.cnn.io"
 _pw = _browser = None
+
+
+class CNNApiError(Exception):
+    pass
+
+
+class CNNRenderError(Exception):
+    pass
 
 
 async def start():
@@ -20,9 +30,49 @@ async def stop():
         await _pw.stop()
 
 
-async def render(url: str) -> str:
-    page = await _browser.new_page(user_agent=UA)
+async def fetch_api_data(ticker: str) -> dict:
+    from playwright.async_api import Error as PlaywrightError
+
+    page = None
     try:
+        page = await _browser.new_page(user_agent=UA)
+        await page.goto(STOCK_URL.format(ticker=ticker),
+                        wait_until="domcontentloaded", timeout=30_000)
+        data = await page.evaluate(
+            """async ({profileUrl, ratingsUrl}) => {
+                const responses = await Promise.all([fetch(profileUrl), fetch(ratingsUrl)]);
+                for (const response of responses) {
+                    if (!response.ok) throw new Error(`CNN API respondió ${response.status}`);
+                }
+                const [profiles, ratings] = await Promise.all(responses.map(r => r.json()));
+                return {
+                    profile: Array.isArray(profiles) ? profiles[0] : profiles,
+                    ratings: Array.isArray(ratings) ? ratings[0] : ratings
+                };
+            }""",
+            {
+                "profileUrl": f"{API_BASE}/quote/profile/{ticker}",
+                "ratingsUrl": f"{API_BASE}/quote/analystratings/{ticker}",
+            },
+        )
+        if not data or not data.get("profile"):
+            raise CNNApiError(f"CNN no tiene datos API para {ticker}.")
+        return data
+    except CNNApiError:
+        raise
+    except PlaywrightError as e:
+        raise CNNApiError(f"No pude consultar la API de CNN para {ticker}: {e}") from e
+    finally:
+        if page:
+            await page.close()
+
+
+async def render(url: str) -> str:
+    from playwright.async_api import Error as PlaywrightError
+
+    page = None
+    try:
+        page = await _browser.new_page(user_agent=UA)
         await page.route("**/*", lambda r: r.abort()
                          if r.request.resource_type in {"image", "media", "font"} else r.continue_())
         await page.goto(url, wait_until="domcontentloaded", timeout=30_000)
@@ -37,5 +87,8 @@ async def render(url: str) -> str:
             except Exception:
                 pass  # sin datos de analistas: se mostrará "sin datos"
         return await page.content()
+    except PlaywrightError as e:
+        raise CNNRenderError(f"No pude renderizar {url}: {e}") from e
     finally:
-        await page.close()
+        if page:
+            await page.close()

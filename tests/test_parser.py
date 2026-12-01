@@ -22,3 +22,50 @@ def test_ratings_ant():
     r = parser.parse_ratings(BeautifulSoup((S / "donut_ANT.html").read_text(), "html.parser"))
     assert r["total"] == 17 and r["pct"] == {"buy": 88.0, "hold": 12.0, "sell": 0.0}
     assert r["counts"] == {"buy": 15, "hold": 2, "sell": 0}
+
+
+def test_parse_cnn_api_data():
+    data = {
+        "profile": {
+            "symbol": "DOCN",
+            "sector": "Technology Services",
+            "industry": "Internet Software",
+            "num_of_employees": 1462,
+            "year_founded": 2012,
+            "website_url": "http://www.digitalocean.com",
+            "latest_ticker_data": {
+                "current_day_low": 42.77,
+                "current_day_high": 43.2,
+                "low_52_week": 42.77,
+                "high_52_week": 187.5,
+            },
+            "market_cap": 8670,
+            "pe_ratio": 237.261,
+            "next_earnings_date": "2027-02-25",
+            "annual_dividend_yield": 0.02,
+            "ex_dividend_date": "2026-12-02",
+            "div_pay_date": "2026-12-23",
+            "description": "DigitalOcean Holdings",
+        },
+        "ratings": {
+            "num_of_analysts": 17,
+            "num_of_buys": 15,
+            "percent_buys": 88.0,
+            "num_of_holds": 2,
+            "percent_holds": 12.0,
+            "num_of_sells": 0,
+            "percent_sells": 0.0,
+        },
+    }
+
+    result = parser.parse_api_data(data, "DOCN")
+    facts = {item["label"]: item for item in result["facts"]}
+    assert result["description"] == "DigitalOcean Holdings"
+    assert facts["Employees"]["value"] == "1,462"
+    assert facts["Market cap"]["value"] == "8.67B"
+    assert facts["P/E ratio"]["value"] == "237.26x"
+    assert facts["Dividend yield"]["value"] == "0.02%"
+    assert facts["Website"]["value"] == "www.digitalocean.com"
+    assert facts["Website"]["href"] == "http://www.digitalocean.com"
+    assert result["ranges"][-1] == {"label": "52-week range", "low": 42.77, "high": 187.5}
+    assert result["ratings"]["counts"] == {"buy": 15, "hold": 2, "sell": 0}

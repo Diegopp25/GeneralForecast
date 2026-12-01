@@ -2,6 +2,9 @@ import asyncio, json, re, time
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
+from urllib.error import URLError
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
 from fastapi import FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -10,6 +13,7 @@ from . import fetcher, parser
 BASE = Path(__file__).resolve().parent.parent
 STOCKS_FILE = BASE / "stocks.json"
 URL = "https://edition.cnn.com/markets/stocks/{t}"
+SEARCH_URL = "https://query1.finance.yahoo.com/v1/finance/search"
 TTL = 600  # segundos que se reutiliza un resultado antes de volver a consultar CNN
 TICKER_RE = re.compile(r"^[A-Z][A-Z0-9.\-]{0,9}$")  # el ticker arma la URL: solo caracteres seguros
 cache: dict[str, tuple[float, dict]] = {}
@@ -33,16 +37,28 @@ def norm(t: str) -> str:
     return t
 
 
-def load() -> list[str]:
-    return json.loads(STOCKS_FILE.read_text()) if STOCKS_FILE.exists() else []
+def load() -> list[dict]:
+    if not STOCKS_FILE.exists():
+        return []
+    stored = json.loads(STOCKS_FILE.read_text())
+    items = []
+    for item in stored:
+        if isinstance(item, str):
+            items.append({"ticker": norm(item), "name": ""})
+        elif isinstance(item, dict):
+            items.append({"ticker": norm(item["ticker"]), "name": str(item.get("name", ""))})
+        else:
+            raise ValueError("Formato no válido en stocks.json")
+    return items
 
 
-def save(items: list[str]):
-    STOCKS_FILE.write_text(json.dumps(items))
+def save(items: list[dict]):
+    STOCKS_FILE.write_text(json.dumps(items, ensure_ascii=False))
 
 
 class NewStock(BaseModel):
     ticker: str
+    name: str = ""
 
 
 @app.get("/api/stocks")
@@ -50,18 +66,58 @@ def list_stocks():
     return load()
 
 
+def search_yahoo(query: str) -> list[dict]:
+    params = urlencode({"q": query, "quotesCount": 8, "newsCount": 0})
+    request = Request(f"{SEARCH_URL}?{params}", headers={"User-Agent": fetcher.UA})
+    try:
+        with urlopen(request, timeout=8) as response:
+            payload = json.loads(response.read())
+    except (URLError, TimeoutError, json.JSONDecodeError) as e:
+        raise HTTPException(502, f"No pude buscar acciones: {e}") from e
+
+    results, seen = [], set()
+    for quote in payload.get("quotes", []):
+        ticker = quote.get("symbol", "").upper()
+        name = quote.get("longname") or quote.get("shortname") or ""
+        if (quote.get("quoteType") == "EQUITY" and TICKER_RE.fullmatch(ticker)
+                and ticker not in seen and name):
+            results.append({
+                "ticker": ticker,
+                "name": name[:160],
+                "exchange": quote.get("exchDisp", ""),
+            })
+            seen.add(ticker)
+    return results
+
+
+@app.get("/api/search")
+async def search_stocks(q: str):
+    query = q.strip()
+    if not query:
+        return []
+    if len(query) > 80:
+        raise HTTPException(422, "La búsqueda no puede superar 80 caracteres")
+    return await asyncio.to_thread(search_yahoo, query)
+
+
 @app.post("/api/stocks")
 def add_stock(body: NewStock):
     t, items = norm(body.ticker), load()
-    if t not in items:
-        save(items + [t])
+    name = body.name.strip()[:160]
+    existing = next((item for item in items if item["ticker"] == t), None)
+    if existing is None:
+        items.append({"ticker": t, "name": name})
+        save(items)
+    elif name and not existing["name"]:
+        existing["name"] = name
+        save(items)
     return load()
 
 
 @app.delete("/api/stocks/{ticker}")
 def delete_stock(ticker: str):
     t = norm(ticker)
-    save([x for x in load() if x != t])
+    save([item for item in load() if item["ticker"] != t])
     cache.pop(t, None)
     return load()
 
@@ -72,12 +128,19 @@ async def get_stock(ticker: str, refresh: bool = False):
     hit = cache.get(t)
     if hit and not refresh and time.time() - hit[0] < TTL:
         return hit[1]
-    try:
-        async with sem:
-            html = await fetcher.render(URL.format(t=t))
-        data = parser.parse_page(html, t)
-    except Exception as e:
-        raise HTTPException(502, f"No pude leer {t} en CNN: {e}")
+    async with sem:
+        try:
+            data = parser.parse_api_data(await fetcher.fetch_api_data(t), t)
+        except (fetcher.CNNApiError, ValueError, TypeError) as api_error:
+            try:
+                html = await fetcher.render(URL.format(t=t))
+                data = parser.parse_page(html, t)
+            except (fetcher.CNNRenderError, ValueError, TypeError) as fallback_error:
+                raise HTTPException(
+                    502,
+                    f"No pude leer {t} en CNN. API: {api_error}; "
+                    f"alternativa Playwright: {fallback_error}",
+                ) from fallback_error
     data.update(url=URL.format(t=t), fetched_at=datetime.now(timezone.utc).isoformat())
     cache[t] = (time.time(), data)
     return data

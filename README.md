@@ -1,7 +1,12 @@
 # Stock Board
 
-Lee los bloques "About / Key stock statistics" y "analyst ratings" de CNN Markets y los muestra
-en un panel con menú lateral. Agregar una acción = escribir su ticker en el menú (se guarda en `stocks.json`).
+Lee los datos clave, rangos y calificaciones de analistas de CNN Markets y los muestra en un panel
+con menú lateral. Busca por ticker o nombre de empresa, selecciona un resultado para agregarlo y
+quítalo con la `x`; la selección se guarda en `stocks.json`.
+
+La búsqueda usa la API pública de Yahoo Finance para encontrar tickers. Los datos del panel se
+consultan en la API de CNN desde Chromium; si esa API no está disponible, se usa Playwright para
+leer la página de CNN como alternativa.
 
 ## Instalación (una vez)
 ```bash
