@@ -231,7 +231,7 @@ async def fetch_tipranks_data(ticker: str):
     result = {"_assets_data": asset_data}
     try:
         result["_analyst_ratings"] = await asyncio.to_thread(
-            _call_tipranks_tool, "get_recent_analyst_ratings", {"tickers": ticker}
+            _call_tipranks_tool, "get_recent_analyst_ratings", {"ticker": ticker}
         )
     except TipRanksApiError as error:
         result["_analyst_ratings_error"] = str(error)

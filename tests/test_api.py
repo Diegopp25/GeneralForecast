@@ -137,7 +137,7 @@ def test_tipranks_fetches_individual_targets_when_range_is_missing(monkeypatch):
 
     assert calls == [
         ("get_assets_data", {"tickers": "DOCN"}),
-        ("get_recent_analyst_ratings", {"tickers": "DOCN"}),
+        ("get_recent_analyst_ratings", {"ticker": "DOCN"}),
     ]
     assert parser.parse_tipranks_data(result, "DOCN")["forecast"] == {
         "high": 220.0, "average": 160.0, "low": 100.0,
