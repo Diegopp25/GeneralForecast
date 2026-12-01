@@ -393,18 +393,22 @@ def aggregate_portfolio_chart(charts):
     if not charts:
         raise ValueError("No hay acciones favoritas para calcular la ganancia.")
 
-    tickers, basis_by_ticker, current_by_ticker, events = [], {}, {}, []
+    tickers, basis_by_ticker, current_by_ticker, shares_by_ticker, events = [], {}, {}, {}, []
     for chart in charts:
         ticker = chart.get("ticker")
         if not ticker or ticker in basis_by_ticker:
             raise ValueError("La lista de gráficas contiene un ticker inválido o duplicado.")
+        shares = _num(chart.get("shares"))
+        if shares is None or shares <= 0:
+            raise ValueError(f"La cantidad de acciones de {ticker} debe ser mayor que cero.")
         price = chart.get("price") or {}
         previous_close = _num(chart.get("previous_close"))
         current = _num(price.get("current"))
         if previous_close is None or current is None:
             raise ValueError(f"CNN no devolvió el cierre anterior y el precio actual de {ticker}.")
-        basis_by_ticker[ticker] = previous_close
-        current_by_ticker[ticker] = current
+        basis_by_ticker[ticker] = previous_close * shares
+        current_by_ticker[ticker] = current * shares
+        shares_by_ticker[ticker] = shares
         tickers.append(ticker)
 
         for point in chart.get("points", []):
@@ -441,13 +445,13 @@ def aggregate_portfolio_chart(charts):
 
     events.sort(key=lambda event: event[0])
     basis = sum(basis_by_ticker.values())
-    portfolio = dict(basis_by_ticker)
+    portfolio = {ticker: basis_by_ticker[ticker] for ticker in tickers}
     points = [{
         "time": (events[0][0] - timedelta(milliseconds=1)).isoformat(),
         "gain": 0.0,
     }]
     for moment, ticker, current_price in events:
-        portfolio[ticker] = current_price
+        portfolio[ticker] = current_price * shares_by_ticker[ticker]
         points.append({
             "time": moment.isoformat(),
             "gain": sum(portfolio.values()) - basis,
@@ -457,6 +461,7 @@ def aggregate_portfolio_chart(charts):
     gain = current_value - basis
     return {
         "tickers": tickers,
+        "shares_count": sum(shares_by_ticker.values()),
         "points": points,
         "cost_basis": basis,
         "current_value": current_value,

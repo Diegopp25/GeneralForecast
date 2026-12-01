@@ -29,8 +29,8 @@ def test_api(tmp_path, monkeypatch):
     with TestClient(main.app) as c:
         added = c.post("/api/stocks", json={"ticker": "nvda", "name": "NVIDIA Corporation"})
         assert added.json() == [
-            {"ticker": "DOCN", "name": "", "favorite": False},
-            {"ticker": "NVDA", "name": "NVIDIA Corporation", "favorite": False},
+            {"ticker": "DOCN", "name": "", "favorite": False, "shares": 0.0},
+            {"ticker": "NVDA", "name": "NVIDIA Corporation", "favorite": False, "shares": 0.0},
         ]
         assert c.post("/api/stocks", json={"ticker": "../x"}).status_code == 422
         d = c.get("/api/stocks/NVDA").json()
@@ -41,7 +41,7 @@ def test_api(tmp_path, monkeypatch):
         assert tipranks.json()["detail"] == "API no disponible"
         assert d["url"].endswith("/NVDA")
         assert c.delete("/api/stocks/NVDA").json() == [
-            {"ticker": "DOCN", "name": "", "favorite": False},
+            {"ticker": "DOCN", "name": "", "favorite": False, "shares": 0.0},
         ]
         assert c.get("/").status_code == 200
 
@@ -57,8 +57,8 @@ def test_favorites_are_persisted_separately_from_selected_stocks(tmp_path, monke
 
     with TestClient(main.app) as c:
         assert c.get("/api/stocks").json() == [
-            {"ticker": "DOCN", "name": "DigitalOcean", "favorite": False},
-            {"ticker": "PL", "name": "Planet Labs", "favorite": True},
+            {"ticker": "DOCN", "name": "DigitalOcean", "favorite": False, "shares": 0.0},
+            {"ticker": "PL", "name": "Planet Labs", "favorite": True, "shares": 0.0},
         ]
         assert c.patch("/api/stocks/DOCN/favorite", json={"favorite": True}).json() == {
             "ticker": "DOCN", "favorite": True,
@@ -68,6 +68,22 @@ def test_favorites_are_persisted_separately_from_selected_stocks(tmp_path, monke
         }
         assert [stock["favorite"] for stock in c.get("/api/stocks").json()] == [True, False]
         assert c.patch("/api/stocks/MISSING/favorite", json={"favorite": True}).status_code == 404
+
+
+def test_share_counts_are_saved_and_validated(tmp_path, monkeypatch):
+    monkeypatch.setattr(fetcher, "start", noop)
+    monkeypatch.setattr(fetcher, "stop", noop)
+    monkeypatch.setattr(main, "STOCKS_FILE", tmp_path / "stocks.json")
+    (tmp_path / "stocks.json").write_text('[{"ticker":"DOCN","name":"DigitalOcean"}]')
+
+    with TestClient(main.app) as c:
+        assert c.patch("/api/stocks/DOCN/shares", json={"shares": 2.5}).json() == {
+            "ticker": "DOCN", "shares": 2.5,
+        }
+        assert c.get("/api/stocks").json()[0]["shares"] == 2.5
+        assert c.patch("/api/stocks/DOCN/shares", json={"shares": -1}).status_code == 422
+        assert c.patch("/api/stocks/DOCN/shares", json={"shares": "NaN"}).status_code == 422
+        assert c.patch("/api/stocks/MISSING/shares", json={"shares": 1}).status_code == 404
 
 
 def test_chart_endpoint_validates_period_and_returns_parsed_data(monkeypatch):
@@ -125,8 +141,8 @@ def test_portfolio_chart_includes_only_favorites(tmp_path, monkeypatch):
     monkeypatch.setattr(fetcher, "stop", noop)
     monkeypatch.setattr(main, "STOCKS_FILE", tmp_path / "stocks.json")
     (tmp_path / "stocks.json").write_text(
-        '[{"ticker":"DOCN","name":"DigitalOcean","favorite":true},'
-        '{"ticker":"PL","name":"Planet Labs","favorite":false}]'
+        '[{"ticker":"DOCN","name":"DigitalOcean","favorite":true,"shares":2},'
+        '{"ticker":"PL","name":"Planet Labs","favorite":false,"shares":5}]'
     )
     main.chart_cache.pop(("DOCN", "1D"), None)
     main.chart_cache.pop(("PL", "1D"), None)
@@ -135,9 +151,10 @@ def test_portfolio_chart_includes_only_favorites(tmp_path, monkeypatch):
         response = c.get("/api/portfolio/chart?refresh=1")
         assert response.status_code == 200
         assert response.json()["tickers"] == ["DOCN"]
-        assert response.json()["cost_basis"] == 10
-        assert response.json()["current_value"] == 11
-        assert response.json()["gain"] == 1
+        assert response.json()["cost_basis"] == 20
+        assert response.json()["current_value"] == 22
+        assert response.json()["gain"] == 2
+        assert response.json()["shares_count"] == 2
         assert calls == [("DOCN", "1D")]
 
 

@@ -73,6 +73,14 @@ h1{margin:0;font-size:30px}header a{color:var(--accent);text-decoration:none;fon
 .portfolio-stats .card{margin:0}
 .portfolio-total{display:block;font-size:24px;font-variant-numeric:tabular-nums;margin:4px 0}
 .portfolio-total.up{color:var(--buy)}.portfolio-total.down{color:var(--sell)}
+.portfolio-positions{margin:0 0 16px}
+.portfolio-positions h2{margin-bottom:6px}
+.portfolio-positions>p{margin:0 0 12px}
+.portfolio-position-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:9px 0;border-top:1px solid var(--line)}
+.portfolio-position-name{display:flex;flex-direction:column}
+.portfolio-position-name small{color:var(--muted);font-size:12px}
+.shares-entry{display:flex;align-items:center;gap:8px;white-space:nowrap}
+.shares-input{width:110px;padding:7px 9px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--text);text-align:right}
 .meta{color:var(--muted);font-size:13px;display:flex;gap:10px;align-items:center}
 .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:16px}
@@ -112,6 +120,7 @@ dt{color:var(--muted)}dd{margin:0;text-align:right;font-weight:600;word-break:br
 .lg{display:flex;flex-direction:column;gap:6px}.lg i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px}
 .favorites-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px}
 .favorites-heading h1{font-size:26px}
+.portfolio-actions{display:flex;align-items:center;gap:8px}
 .favorites-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px}
 .favorite-card{margin:0}
 .favorite-card header{margin-bottom:14px}
@@ -164,7 +173,7 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt
 const formatPrice = n => Number(n).toLocaleString("es-ES", {minimumFractionDigits: 2, maximumFractionDigits: 4});
 const CHART_PERIODS = ["1D", "5D", "1M", "6M", "YTD", "1Y", "5Y"];
 let stocks = [], current = null, activeView = "stock", seq = 0, searchSeq = 0, searchTimer = null, matches = [];
-let chartPeriod = "1D", chartRequest = 0, chartRefreshTimer = null;
+let chartPeriod = "1D", chartRequest = 0, chartRefreshTimer = null, positionsHidden = false;
 
 async function api(path, opt) {
   const r = await fetch("/api" + path, opt);
@@ -413,21 +422,69 @@ function money(value) {
   return `${value < 0 ? "-" : ""}$${formatPrice(Math.abs(value))}`;
 }
 
+function formatShares(value) {
+  return Number(value).toLocaleString("es-ES", {maximumFractionDigits: 4});
+}
+
+function portfolioPositions(favorites, hidden) {
+  const rows = favorites.map(stock =>
+    `<label class="portfolio-position-row"><span class="portfolio-position-name"><b>${esc(stock.ticker)}</b><small>${esc(stock.name || "")}</small></span><span class="shares-entry"><input class="shares-input" type="number" min="0" step="any" value="${esc(stock.shares)}" data-shares="${esc(stock.ticker)}" aria-label="Cantidad de acciones de ${esc(stock.ticker)}"><span>acciones</span></span></label>`).join("");
+  return `<section class="card portfolio-positions" id="portfolioPositions" ${hidden ? "hidden" : ""}><h2>Mis posiciones</h2><p class="muted">Indica cuántas acciones tienes; admite fracciones. Se guarda al salir del campo.</p><div id="shareInputs">${rows}</div><p class="err" id="sharesError" aria-live="polite"></p></section>`;
+}
+
 async function showPortfolio(refresh = false) {
   activeView = "portfolio";
   renderList();
   history.replaceState(null, "", "#ganancia");
   clearInterval(chartRefreshTimer);
   const request = ++seq;
-  if (!stocks.some(stock => stock.favorite)) {
+  const favorites = stocks.filter(stock => stock.favorite);
+  if (!favorites.length) {
     const message = stocks.length
       ? "Marca al menos una acción como favorita para simular una compra."
       : "Agrega acciones y marca como favoritas las que quieras incluir.";
     $("#main").innerHTML = `<h1>Ganancia de favoritos</h1><p class="muted">${message}</p>`;
     return;
   }
-  $("#main").innerHTML = `<div class="favorites-heading"><h1>Ganancia de favoritos</h1><button class="btn ghost" id="refreshPortfolio">Actualizar</button></div><p class="muted portfolio-description">Simulación de 1 acción por favorita. Ganancia desde el cierre anterior, actualizada cada minuto.</p><div id="portfolioResults"><p class="muted chart-loading">Calculando la cartera…</p></div>`;
+  $("#main").innerHTML = `<div class="favorites-heading"><h1>Ganancia de favoritos</h1><div class="portfolio-actions"><button class="btn ghost" id="togglePositions" aria-controls="portfolioPositions" aria-expanded="${!positionsHidden}">${positionsHidden ? "Mostrar posiciones" : "Ocultar posiciones"}</button><button class="btn ghost" id="refreshPortfolio">Actualizar</button></div></div><p class="muted portfolio-description">Ganancia desde el cierre anterior, actualizada cada minuto.</p>${portfolioPositions(favorites, positionsHidden)}<div id="portfolioResults"><p class="muted chart-loading">Calculando la cartera…</p></div>`;
+  $("#togglePositions").onclick = () => {
+    positionsHidden = !positionsHidden;
+    $("#portfolioPositions").hidden = positionsHidden;
+    $("#togglePositions").textContent = positionsHidden ? "Mostrar posiciones" : "Ocultar posiciones";
+    $("#togglePositions").setAttribute("aria-expanded", String(!positionsHidden));
+  };
   $("#refreshPortfolio").onclick = () => showPortfolio(true);
+  $("#portfolioPositions").onchange = async event => {
+    const input = event.target.closest("input[data-shares]");
+    if (!input) return;
+    const stock = stocks.find(item => item.ticker === input.dataset.shares);
+    const value = Number(input.value);
+    if (!stock) return;
+    if (!input.value.trim() || !Number.isFinite(value) || value < 0) {
+      $("#sharesError").textContent = "Ingresa una cantidad válida mayor o igual a cero.";
+      input.value = stock.shares;
+      return;
+    }
+    input.disabled = true;
+    $("#sharesError").textContent = "";
+    try {
+      const saved = await api(`/stocks/${encodeURIComponent(stock.ticker)}/shares`, {
+        method: "PATCH",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({shares: value}),
+      });
+      stock.shares = saved.shares;
+      await showPortfolio();
+    } catch (error) {
+      $("#sharesError").textContent = error.message;
+      input.value = stock.shares;
+      input.disabled = false;
+    }
+  };
+  if (!favorites.some(stock => stock.shares > 0)) {
+    $("#portfolioResults").innerHTML = `<p class="muted">Ingresa una cantidad mayor que cero para ver la ganancia de tu cartera.</p>`;
+    return;
+  }
   try {
     const result = await api(`/portfolio/chart${refresh ? "?refresh=1" : ""}`);
     if (request !== seq || activeView !== "portfolio") return;
@@ -446,7 +503,7 @@ async function showPortfolio(refresh = false) {
     $("#portfolioResults").innerHTML = `
       <div class="portfolio-stats">
         <section class="card"><h2>Ganancia / pérdida</h2><strong class="portfolio-total ${changeClass}">${result.gain > 0 ? "+" : ""}${money(result.gain)}</strong><span class="muted">desde el cierre anterior</span></section>
-        <section class="card"><h2>Rendimiento</h2><strong class="portfolio-total ${changeClass}">${result.percent_gain > 0 ? "+" : ""}${formatPrice(result.percent_gain)}%</strong><span class="muted">${result.tickers.length} acción(es), una por favorita</span></section>
+        <section class="card"><h2>Rendimiento</h2><strong class="portfolio-total ${changeClass}">${result.percent_gain > 0 ? "+" : ""}${formatPrice(result.percent_gain)}%</strong><span class="muted">${formatShares(result.shares_count)} acciones en ${result.tickers.length} favorita(s)</span></section>
         <section class="card"><h2>Capital de referencia</h2><strong class="portfolio-total">${money(result.cost_basis)}</strong><span class="muted">suma de cierres anteriores</span></section>
         <section class="card"><h2>Valor actual estimado</h2><strong class="portfolio-total">${money(result.current_value)}</strong><span class="muted">suma de precios actuales</span></section>
       </div>

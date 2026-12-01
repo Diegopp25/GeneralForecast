@@ -1,4 +1,4 @@
-import asyncio, json, re, time
+import asyncio, json, math, re, time
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
@@ -7,7 +7,7 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 from fastapi import FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from . import fetcher, parser
 
 BASE = Path(__file__).resolve().parent.parent
@@ -49,12 +49,24 @@ def load() -> list[dict]:
     items = []
     for item in stored:
         if isinstance(item, str):
-            items.append({"ticker": norm(item), "name": "", "favorite": False})
+            items.append({"ticker": norm(item), "name": "", "favorite": False, "shares": 0.0})
         elif isinstance(item, dict):
+            raw_shares = item.get("shares", 0)
+            if isinstance(raw_shares, bool) or not isinstance(raw_shares, (int, float)):
+                raise ValueError(f"Cantidad de acciones no válida en stocks.json para {item.get('ticker')}.")
+            try:
+                shares = float(raw_shares)
+            except OverflowError as error:
+                raise ValueError(
+                    f"Cantidad de acciones no válida en stocks.json para {item.get('ticker')}."
+                ) from error
+            if not math.isfinite(shares) or shares < 0:
+                raise ValueError(f"Cantidad de acciones no válida en stocks.json para {item.get('ticker')}.")
             items.append({
                 "ticker": norm(item["ticker"]),
                 "name": str(item.get("name", "")),
                 "favorite": bool(item.get("favorite", False)),
+                "shares": shares,
             })
         else:
             raise ValueError("Formato no válido en stocks.json")
@@ -72,6 +84,10 @@ class NewStock(BaseModel):
 
 class FavoriteUpdate(BaseModel):
     favorite: bool
+
+
+class SharesUpdate(BaseModel):
+    shares: float = Field(ge=0, allow_inf_nan=False)
 
 
 @app.get("/api/stocks")
@@ -119,7 +135,7 @@ def add_stock(body: NewStock):
     name = body.name.strip()[:160]
     existing = next((item for item in items if item["ticker"] == t), None)
     if existing is None:
-        items.append({"ticker": t, "name": name, "favorite": False})
+        items.append({"ticker": t, "name": name, "favorite": False, "shares": 0.0})
         save(items)
     elif name and not existing["name"]:
         existing["name"] = name
@@ -137,6 +153,18 @@ def update_favorite(ticker: str, body: FavoriteUpdate):
     stock["favorite"] = body.favorite
     save(items)
     return {"ticker": t, "favorite": stock["favorite"]}
+
+
+@app.patch("/api/stocks/{ticker}/shares")
+def update_shares(ticker: str, body: SharesUpdate):
+    t = norm(ticker)
+    items = load()
+    stock = next((item for item in items if item["ticker"] == t), None)
+    if stock is None:
+        raise HTTPException(404, "Acción no encontrada")
+    stock["shares"] = body.shares
+    save(items)
+    return {"ticker": t, "shares": stock["shares"]}
 
 
 @app.delete("/api/stocks/{ticker}")
@@ -179,7 +207,10 @@ async def get_stock_chart(ticker: str, period: str = "1D", refresh: bool = False
 
 @app.get("/api/portfolio/chart")
 async def get_portfolio_chart(refresh: bool = False):
-    favorites = [stock["ticker"] for stock in load() if stock["favorite"]]
+    favorites = [
+        stock for stock in load()
+        if stock["favorite"] and stock["shares"] > 0
+    ]
     if not favorites:
         return {
             "tickers": [],
@@ -188,15 +219,18 @@ async def get_portfolio_chart(refresh: bool = False):
             "current_value": 0,
             "gain": 0,
             "percent_gain": None,
+            "shares_count": 0,
         }
 
-    async def load_favorite_chart(ticker):
+    async def load_favorite_chart(stock):
+        ticker = stock["ticker"]
         try:
-            return await cached_chart_data(ticker, "1D", refresh)
+            chart = await cached_chart_data(ticker, "1D", refresh)
+            return {**chart, "shares": stock["shares"]}
         except HTTPException as error:
             raise HTTPException(502, f"No pude cargar {ticker}: {error.detail}") from error
 
-    charts = await asyncio.gather(*(load_favorite_chart(ticker) for ticker in favorites))
+    charts = await asyncio.gather(*(load_favorite_chart(stock) for stock in favorites))
     try:
         return parser.aggregate_portfolio_chart(charts)
     except ValueError as error:

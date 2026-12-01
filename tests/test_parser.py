@@ -124,10 +124,11 @@ def test_parse_chart_data_rejects_mismatched_ticker():
         raise AssertionError("Se deben rechazar puntos de otro ticker.")
 
 
-def test_aggregate_portfolio_chart_tracks_one_share_per_favorite_from_previous_close():
+def test_aggregate_portfolio_chart_weights_each_favorite_by_share_count():
     result = parser.aggregate_portfolio_chart([
         {
             "ticker": "DOCN",
+            "shares": 0.5,
             "previous_close": 100,
             "price": {"current": 102},
             "updated_at": "2026-12-01T14:32:00+00:00",
@@ -138,6 +139,7 @@ def test_aggregate_portfolio_chart_tracks_one_share_per_favorite_from_previous_c
         },
         {
             "ticker": "PL",
+            "shares": 3,
             "previous_close": 50,
             "price": {"current": 49},
             "updated_at": "2026-12-01T14:32:00+00:00",
@@ -149,12 +151,13 @@ def test_aggregate_portfolio_chart_tracks_one_share_per_favorite_from_previous_c
     ])
 
     assert result["tickers"] == ["DOCN", "PL"]
-    assert result["cost_basis"] == 150
-    assert result["current_value"] == 151
-    assert result["gain"] == 1
-    assert result["percent_gain"] == 1 / 150 * 100
+    assert result["shares_count"] == 3.5
+    assert result["cost_basis"] == 200
+    assert result["current_value"] == 198
+    assert result["gain"] == -2
+    assert result["percent_gain"] == -1
     assert result["points"][0]["gain"] == 0
-    assert result["points"][-1]["gain"] == 1
+    assert result["points"][-1]["gain"] == -2
 
 
 def test_parse_tipranks_score_and_forecast():
