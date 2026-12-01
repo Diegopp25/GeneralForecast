@@ -101,6 +101,46 @@ def test_chart_endpoint_validates_period_and_returns_parsed_data(monkeypatch):
         assert c.get("/api/stocks/DOCN/chart?period=15M").status_code == 422
 
 
+def test_portfolio_chart_includes_only_favorites(tmp_path, monkeypatch):
+    calls = []
+
+    async def chart_data(ticker, period):
+        calls.append((ticker, period))
+        return {
+            "series": [{
+                "symbol": ticker,
+                "current_price": 11,
+                "event_time": "2026-12-01T14:30:00+00:00",
+            }],
+            "quote": {
+                "symbol": ticker,
+                "current_price": 11,
+                "prev_close_price": 10,
+                "last_updated": "2026-12-01T14:31:00+00:00",
+            },
+        }
+
+    monkeypatch.setattr(fetcher, "fetch_chart_data", chart_data)
+    monkeypatch.setattr(fetcher, "start", noop)
+    monkeypatch.setattr(fetcher, "stop", noop)
+    monkeypatch.setattr(main, "STOCKS_FILE", tmp_path / "stocks.json")
+    (tmp_path / "stocks.json").write_text(
+        '[{"ticker":"DOCN","name":"DigitalOcean","favorite":true},'
+        '{"ticker":"PL","name":"Planet Labs","favorite":false}]'
+    )
+    main.chart_cache.pop(("DOCN", "1D"), None)
+    main.chart_cache.pop(("PL", "1D"), None)
+
+    with TestClient(main.app) as c:
+        response = c.get("/api/portfolio/chart?refresh=1")
+        assert response.status_code == 200
+        assert response.json()["tickers"] == ["DOCN"]
+        assert response.json()["cost_basis"] == 10
+        assert response.json()["current_value"] == 11
+        assert response.json()["gain"] == 1
+        assert calls == [("DOCN", "1D")]
+
+
 def test_search_endpoint(monkeypatch):
     monkeypatch.setattr(main, "search_yahoo", lambda query: [
         {"ticker": "NVDA", "name": "NVIDIA Corporation", "exchange": "NASDAQ"},

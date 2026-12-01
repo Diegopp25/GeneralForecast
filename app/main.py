@@ -150,12 +150,8 @@ def delete_stock(ticker: str):
     return load()
 
 
-@app.get("/api/stocks/{ticker}/chart")
-async def get_stock_chart(ticker: str, period: str = "1D", refresh: bool = False):
-    t, selected_period = norm(ticker), period.upper()
-    if selected_period not in CHART_PERIODS:
-        raise HTTPException(422, "Período de gráfica inválido")
-    key = (t, selected_period)
+async def cached_chart_data(ticker: str, selected_period: str, refresh: bool = False):
+    key = (ticker, selected_period)
     hit = chart_cache.get(key)
     if hit and not refresh and time.time() - hit[0] < CHART_TTL:
         return hit[1]
@@ -164,13 +160,47 @@ async def get_stock_chart(ticker: str, period: str = "1D", refresh: bool = False
         if hit and not refresh and time.time() - hit[0] < CHART_TTL:
             return hit[1]
         try:
-            payload = await fetcher.fetch_chart_data(t, selected_period)
-            data = parser.parse_chart_data(payload, t)
+            payload = await fetcher.fetch_chart_data(ticker, selected_period)
+            data = parser.parse_chart_data(payload, ticker)
         except (fetcher.CNNChartApiError, ValueError, TypeError) as error:
             raise HTTPException(502, str(error)) from error
         data["range"] = selected_period
         chart_cache[key] = (time.time(), data)
         return data
+
+
+@app.get("/api/stocks/{ticker}/chart")
+async def get_stock_chart(ticker: str, period: str = "1D", refresh: bool = False):
+    t, selected_period = norm(ticker), period.upper()
+    if selected_period not in CHART_PERIODS:
+        raise HTTPException(422, "Período de gráfica inválido")
+    return await cached_chart_data(t, selected_period, refresh)
+
+
+@app.get("/api/portfolio/chart")
+async def get_portfolio_chart(refresh: bool = False):
+    favorites = [stock["ticker"] for stock in load() if stock["favorite"]]
+    if not favorites:
+        return {
+            "tickers": [],
+            "points": [],
+            "cost_basis": 0,
+            "current_value": 0,
+            "gain": 0,
+            "percent_gain": None,
+        }
+
+    async def load_favorite_chart(ticker):
+        try:
+            return await cached_chart_data(ticker, "1D", refresh)
+        except HTTPException as error:
+            raise HTTPException(502, f"No pude cargar {ticker}: {error.detail}") from error
+
+    charts = await asyncio.gather(*(load_favorite_chart(ticker) for ticker in favorites))
+    try:
+        return parser.aggregate_portfolio_chart(charts)
+    except ValueError as error:
+        raise HTTPException(502, f"No pude calcular la ganancia de favoritos: {error}") from error
 
 
 @app.get("/api/stocks/{ticker}")

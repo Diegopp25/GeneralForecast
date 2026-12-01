@@ -8,6 +8,8 @@ muestra solo las acciones marcadas y reúne su gráfica de precio, precio actual
 y calificación de analistas. La gráfica usa los períodos 1D, 5D, 1M, 6M, YTD, 1Y y 5Y, y se
 actualiza cada minuto mientras la vista está abierta. Las acciones guardadas antes de usar favoritos
 empiezan desmarcadas.
+La sección **Ganancia de favoritos** simula una acción de cada favorita y grafica la ganancia o
+pérdida combinada desde el cierre anterior; también se actualiza cada minuto.
 
 La búsqueda usa la API pública de Yahoo Finance para encontrar tickers. Los datos del panel se
 consultan en la API de CNN desde Chromium; si esa API no está disponible, se usa Playwright para

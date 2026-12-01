@@ -2,7 +2,7 @@
 Si CNN cambia su HTML, solo hay que tocar este archivo."""
 import re
 from calendar import month_abbr
-from datetime import date, datetime
+from datetime import date, datetime, timedelta, timezone
 from urllib.parse import urlparse
 from bs4 import BeautifulSoup
 
@@ -386,4 +386,80 @@ def parse_chart_data(data, ticker):
         },
         "previous_close": previous_close,
         "updated_at": quote.get("last_updated") if isinstance(quote, dict) else None,
+    }
+
+
+def aggregate_portfolio_chart(charts):
+    if not charts:
+        raise ValueError("No hay acciones favoritas para calcular la ganancia.")
+
+    tickers, basis_by_ticker, current_by_ticker, events = [], {}, {}, []
+    for chart in charts:
+        ticker = chart.get("ticker")
+        if not ticker or ticker in basis_by_ticker:
+            raise ValueError("La lista de gráficas contiene un ticker inválido o duplicado.")
+        price = chart.get("price") or {}
+        previous_close = _num(chart.get("previous_close"))
+        current = _num(price.get("current"))
+        if previous_close is None or current is None:
+            raise ValueError(f"CNN no devolvió el cierre anterior y el precio actual de {ticker}.")
+        basis_by_ticker[ticker] = previous_close
+        current_by_ticker[ticker] = current
+        tickers.append(ticker)
+
+        for point in chart.get("points", []):
+            timestamp = point.get("time")
+            value = _num(point.get("price"))
+            if timestamp is None or value is None:
+                continue
+            try:
+                moment = datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
+            except (TypeError, ValueError):
+                continue
+            if moment.tzinfo is None:
+                moment = moment.replace(tzinfo=timezone.utc)
+            events.append((moment, ticker, value))
+
+        timestamp = chart.get("updated_at")
+        try:
+            moment = datetime.fromisoformat(timestamp.replace("Z", "+00:00")) if timestamp else None
+        except (TypeError, ValueError):
+            moment = None
+        if moment is None and chart.get("points"):
+            last_time = chart["points"][-1].get("time")
+            try:
+                moment = datetime.fromisoformat(last_time.replace("Z", "+00:00"))
+            except (AttributeError, TypeError, ValueError):
+                moment = None
+        if moment is not None:
+            if moment.tzinfo is None:
+                moment = moment.replace(tzinfo=timezone.utc)
+            events.append((moment, ticker, current))
+
+    if not events:
+        raise ValueError("CNN no devolvió puntos para calcular la ganancia de la cartera.")
+
+    events.sort(key=lambda event: event[0])
+    basis = sum(basis_by_ticker.values())
+    portfolio = dict(basis_by_ticker)
+    points = [{
+        "time": (events[0][0] - timedelta(milliseconds=1)).isoformat(),
+        "gain": 0.0,
+    }]
+    for moment, ticker, current_price in events:
+        portfolio[ticker] = current_price
+        points.append({
+            "time": moment.isoformat(),
+            "gain": sum(portfolio.values()) - basis,
+        })
+
+    current_value = sum(current_by_ticker.values())
+    gain = current_value - basis
+    return {
+        "tickers": tickers,
+        "points": points,
+        "cost_basis": basis,
+        "current_value": current_value,
+        "gain": gain,
+        "percent_gain": gain / basis * 100 if basis else None,
     }
