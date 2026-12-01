@@ -18,23 +18,31 @@ aside h2{margin:0;font-size:13px;letter-spacing:.08em;text-transform:uppercase;c
 #list li small{font-size:11px;font-weight:400;opacity:.75;overflow:hidden;text-overflow:ellipsis}
 .x{background:none;border:0;color:inherit;opacity:.5;font-size:18px;cursor:pointer;padding:0 4px}.x:hover{opacity:1}
 input,button{font:inherit}
-#search{position:relative}
 #search input{width:100%;min-width:0;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--text)}
-#searchResults{position:absolute;z-index:2;top:calc(100% + 4px);left:0;right:0;max-height:300px;overflow:auto;list-style:none;margin:0;padding:4px;background:var(--panel);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 20px #0002}
+#searchResults{max-height:240px;overflow:auto;list-style:none;margin:-6px 0 0;padding:0}
 #searchResults:empty{display:none}
-#searchResults button{width:100%;padding:7px 8px;text-align:left;background:none;border:0;border-radius:6px;color:var(--text);cursor:pointer}
+#searchResults button{width:100%;padding:6px 4px;text-align:left;background:none;border:0;border-radius:6px;color:var(--text);cursor:pointer}
 #searchResults button:hover{background:var(--bg)}
 #searchResults .symbol{font-weight:700}
 #searchResults .company{display:block;color:var(--muted);font-size:12px;overflow:hidden;text-overflow:ellipsis}
+.branch{color:var(--muted);font-family:ui-monospace,Consolas,monospace;margin-right:5px}
+.sidebar-divider{height:1px;width:100%;border:0;background:var(--line);margin:0}
 .btn{padding:8px 12px;border:0;border-radius:8px;background:var(--accent);color:#fff;font-weight:600;cursor:pointer}
 .btn.ghost{background:var(--bg);color:var(--text);border:1px solid var(--line)}
 main{flex:1;padding:24px;min-width:0;max-width:1100px}
-header{display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:8px;margin-bottom:16px}
-h1{margin:0;font-size:32px}header a{color:var(--accent);text-decoration:none;font-size:14px}
+header{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:16px}
+.stock-heading{display:flex;align-items:center;flex-wrap:wrap;gap:18px}
+h1{margin:0;font-size:30px}header a{color:var(--accent);text-decoration:none;font-size:14px}
+.price-summary{display:flex;flex-direction:column;line-height:1.25}
+.price-label{font-size:12px;color:var(--muted)}
+.price-value{font-size:24px;font-weight:700;font-variant-numeric:tabular-nums}
+.price-change{font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
+.price-change.up{color:var(--buy)}.price-change.down{color:var(--sell)}
 .meta{color:var(--muted);font-size:13px;display:flex;gap:10px;align-items:center}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:16px}
 .grid .card{margin:0}
+.about{margin-top:16px}
 .card h2{margin:0 0 12px;font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
 .card p{margin:0}
 dl{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:0}
@@ -51,16 +59,19 @@ dt{color:var(--muted)}dd{margin:0;text-align:right;font-weight:600;word-break:br
  body{flex-direction:column}
  aside{width:100%;height:auto;position:static;border-right:0;border-bottom:1px solid var(--line)}
  #list{flex-direction:row;overflow-x:auto;flex:none}#list li{white-space:nowrap;gap:6px}
- main{padding:16px}h1{font-size:26px}
+ main{padding:16px}h1{font-size:26px}.grid{grid-template-columns:1fr}
 }
+@media(min-width:761px) and (max-width:1000px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
 </head>
 <body>
 <aside>
+  <form id="search"><input id="q" placeholder="Buscar acción o empresa..." maxlength="80" autocomplete="off" aria-label="Buscar empresa o ticker"></form>
+  <ul id="searchResults" role="listbox"></ul>
+  <div id="searchErr" class="err" style="font-size:13px"></div>
+  <hr class="sidebar-divider">
   <h2>Acciones</h2>
   <ul id="list"></ul>
-  <form id="search"><input id="q" placeholder="Empresa o ticker..." maxlength="80" autocomplete="off" aria-label="Buscar empresa o ticker"><ul id="searchResults" role="listbox"></ul></form>
-  <div id="searchErr" class="err" style="font-size:13px"></div>
 </aside>
 <main id="main"><p class="muted">Selecciona una acción.</p></main>
 
@@ -72,6 +83,7 @@ const ES = {"Sector":"Sector","Industry":"Industria","Employees":"Empleados","Fo
  "1-day range":"Rango de 1 día","52-week range":"Rango de 52 semanas"};
 const tr = l => ES[l] || l;
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const formatPrice = n => Number(n).toLocaleString("es-ES", {minimumFractionDigits: 2, maximumFractionDigits: 4});
 let stocks = [], current = null, seq = 0, searchSeq = 0, searchTimer = null, matches = [];
 
 async function api(path, opt) {
@@ -102,17 +114,22 @@ function donut(r) {
 function render(d) {
   const facts = d.facts.map(f => `<dt>${esc(tr(f.label))}</dt><dd>${f.href ? `<a href="${esc(f.href)}" target="_blank" rel="noopener">${esc(f.value)}</a>` : esc(f.value)}</dd>`).join("");
   const ranges = d.ranges.map(r => `<div class="range"><div class="top"><span>${esc(tr(r.label))}</span></div><div class="bar"></div><div class="nums"><span>${r.low ?? "–"}</span><span>${r.high ?? "–"}</span></div></div>`).join("") || `<p class="muted">Sin datos.</p>`;
+  const price = d.price && d.price.current != null
+    ? `<div class="price-summary"><span class="price-label">Precio actual</span><strong class="price-value">${formatPrice(d.price.current)}</strong>${d.price.percent_change != null ? `<span class="price-change ${d.price.percent_change >= 0 ? "up" : "down"}">${d.price.change == null ? "" : `${d.price.change > 0 ? "+" : ""}${formatPrice(d.price.change)} · `}${d.price.percent_change > 0 ? "+" : ""}${formatPrice(d.price.percent_change * 100)}%</span>` : ""}</div>`
+    : "";
   $("#main").innerHTML = `
     <header>
-      <div><h1>${esc(d.ticker)}</h1><a href="${esc(d.url)}" target="_blank" rel="noopener">Ver en CNN ↗</a></div>
+      <div class="stock-heading"><div><h1>${esc(d.ticker)}</h1><a href="${esc(d.url)}" target="_blank" rel="noopener">Ver en CNN ↗</a></div>${price}</div>
       <div class="meta">Actualizado ${new Date(d.fetched_at).toLocaleTimeString()} <button class="btn ghost" id="refresh">Actualizar</button></div>
     </header>
-    ${d.description ? `<section class="card"><h2>Acerca de</h2><p>${esc(d.description)}</p></section>` : ""}
     <div class="grid">
       <section class="card"><h2>Datos clave</h2><dl>${facts}</dl></section>
       <section class="card"><h2>Rangos de precio</h2>${ranges}</section>
       <section class="card"><h2>Calificación de analistas</h2>${donut(d.ratings)}</section>
     </div>`;
+  if (d.description) {
+    $("#main").insertAdjacentHTML("beforeend", `<section class="card about"><h2>Acerca de</h2><p>${esc(d.description)}</p></section>`);
+  }
   $("#refresh").onclick = () => select(d.ticker, true);
 }
 
@@ -152,7 +169,7 @@ $("#q").oninput = e => {
       if (request !== searchSeq) return;
       matches = results;
       $("#searchResults").innerHTML = results.length
-        ? results.map((item, i) => `<li role="option"><button type="button" data-index="${i}"><span class="symbol">${esc(item.ticker)}${item.exchange ? ` · ${esc(item.exchange)}` : ""}</span><span class="company">${esc(item.name)}</span></button></li>`).join("")
+        ? results.map((item, i) => `<li role="option"><button type="button" data-index="${i}"><span class="symbol"><span class="branch">${i === results.length - 1 ? "└─" : "├─"}</span>${esc(item.ticker)}${item.exchange ? ` · ${esc(item.exchange)}` : ""}</span><span class="company">${esc(item.name)}</span></button></li>`).join("")
         : `<li class="muted" style="padding:7px 8px">Sin resultados.</li>`;
     } catch (err) {
       if (request !== searchSeq) return;

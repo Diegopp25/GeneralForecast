@@ -64,7 +64,9 @@ def parse_page(html, ticker):
     kf = parse_keyfacts(soup)
     if kf is None:
         raise ValueError("No encontré la sección de datos clave (.markets-keyfacts) en la página.")
-    return {"ticker": ticker, **kf, "ratings": parse_ratings(soup)}
+    price_value = _num(_txt(soup.select_one(".pricing-container .price")))
+    price = {"current": price_value, "change": None, "percent_change": None} if price_value is not None else None
+    return {"ticker": ticker, **kf, "ratings": parse_ratings(soup), "price": price}
 
 
 def _date_label(value):
@@ -113,6 +115,14 @@ def parse_api_data(data, ticker):
         add_fact("Website", parsed.netloc, website)
 
     latest = profile.get("latest_ticker_data") or {}
+    current_price = _num(latest.get("current_price"))
+    price = None
+    if current_price is not None:
+        price = {
+            "current": current_price,
+            "change": _num(latest.get("price_change_from_prev_close")),
+            "percent_change": _num(latest.get("percent_change_from_prev_close")),
+        }
     for label, low, high in (
         ("1-day range", latest.get("current_day_low"), latest.get("current_day_high")),
         ("52-week range", latest.get("low_52_week"), latest.get("high_52_week")),
@@ -151,4 +161,5 @@ def parse_api_data(data, ticker):
         "facts": facts,
         "ranges": ranges,
         "ratings": ratings,
+        "price": price,
     }

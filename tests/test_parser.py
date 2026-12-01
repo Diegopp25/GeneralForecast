@@ -34,6 +34,9 @@ def test_parse_cnn_api_data():
             "year_founded": 2012,
             "website_url": "http://www.digitalocean.com",
             "latest_ticker_data": {
+                "current_price": 43.1,
+                "price_change_from_prev_close": -0.4,
+                "percent_change_from_prev_close": -0.0092,
                 "current_day_low": 42.77,
                 "current_day_high": 43.2,
                 "low_52_week": 42.77,
@@ -69,3 +72,14 @@ def test_parse_cnn_api_data():
     assert facts["Website"]["href"] == "http://www.digitalocean.com"
     assert result["ranges"][-1] == {"label": "52-week range", "low": 42.77, "high": 187.5}
     assert result["ratings"]["counts"] == {"buy": 15, "hold": 2, "sell": 0}
+    assert result["price"] == {"current": 43.1, "change": -0.4, "percent_change": -0.0092}
+
+
+def test_parse_price_from_cnn_page():
+    html = (S / "keyfacts_DOCN.html").read_text()
+    html += '<div class="pricing-container"><div class="price">12.34</div></div>'
+    assert parser.parse_page(html, "DOCN")["price"] == {
+        "current": 12.34,
+        "change": None,
+        "percent_change": None,
+    }
