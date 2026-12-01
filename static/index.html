@@ -163,7 +163,7 @@ function scoreCard(t, ticker) {
   const position = Math.max(0, Math.min(100, (value - 1) / 9 * 100));
   const scoreLabels = {"Outperform": "Supera al mercado", "Neutral": "Neutral", "Underperform": "Por debajo del mercado"};
   const label = scoreLabels[score.label] || score.label || (value >= 8 ? "Supera al mercado" : value >= 5 ? "Neutral" : "Por debajo del mercado");
-  return `<section class="card"><h2>Smart Score</h2><p class="score-description">${esc(ticker)} tiene una calificación <b>${esc(label)}</b> de TipRanks.</p><div class="score-meter" role="img" aria-label="Smart Score ${value} de 10"><div class="score-marker ${scoreClass(value)}" style="left:${position}%">${value}</div><div class="score-scale">${Array.from({length: 10}, () => "<i></i>").join("")}</div></div><div class="score-endpoints"><span>1 · Bajo</span><span>10 · Alto</span></div></section>`;
+  return `<section class="card"><h2>Smart Score</h2><p class="score-description">${esc(ticker)} tiene una calificación <b>${esc(label)}</b> de TipRanks.</p><div class="score-meter" role="img" aria-label="Smart Score ${value} de 10"><div class="score-marker ${scoreClass(value)}" style="left:clamp(24px,${position}%,calc(100% - 24px))">${value}</div><div class="score-scale">${Array.from({length: 10}, () => "<i></i>").join("")}</div></div><div class="score-endpoints"><span>1 · Bajo</span><span>10 · Alto</span></div></section>`;
 }
 
 function forecastCard(t, price) {
