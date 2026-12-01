@@ -8,6 +8,29 @@ La búsqueda usa la API pública de Yahoo Finance para encontrar tickers. Los da
 consultan en la API de CNN desde Chromium; si esa API no está disponible, se usa Playwright para
 leer la página de CNN como alternativa.
 
+## Arquitectura
+
+Stock Board es una aplicación monolítica modular: la interfaz, la API y la lógica se ejecutan
+juntas en un único servidor FastAPI.
+
+```text
+Navegador (PC o celular)
+  ├─ Interfaz estática: HTML, CSS y JavaScript
+  └─ API REST (/api)
+       └─ FastAPI (app/main.py)
+            ├─ Búsqueda de acciones: API pública de Yahoo Finance
+            ├─ Datos de mercado: API de CNN desde Chromium
+            │    └─ Alternativa: Playwright renderiza la página de CNN
+            ├─ Interpretación de datos: app/parser.py
+            ├─ Lista de acciones: stocks.json
+            └─ Caché en memoria: 10 minutos
+```
+
+La interfaz está en `static/index.html`; las consultas web se gestionan en `app/fetcher.py`.
+La lista persiste en `stocks.json`, pero la caché se pierde al reiniciar el servidor. No usa una
+base de datos ni tiene autenticación. Si se expone a la red local con `--host 0.0.0.0`, úsalo
+solo en una red de confianza.
+
 ## Instalación (una vez)
 ```bash
 python -m venv .venv
