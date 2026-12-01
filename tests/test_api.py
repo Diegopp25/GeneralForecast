@@ -11,16 +11,19 @@ HTML = (S / "keyfacts_DOCN.html").read_text() + (S / "donut_ANT.html").read_text
 async def fake_render(url): return HTML
 async def noop(): pass
 async def unavailable_api(ticker): raise fetcher.CNNApiError("API no disponible")
+async def unavailable_tipranks(ticker): raise fetcher.TipRanksApiError("API no disponible")
 async def fail_render(url): raise AssertionError("No debería usar Playwright cuando la API funciona")
 
 
 def test_api(tmp_path, monkeypatch):
     monkeypatch.setattr(fetcher, "render", fake_render)
     monkeypatch.setattr(fetcher, "fetch_api_data", unavailable_api)
+    monkeypatch.setattr(fetcher, "fetch_tipranks_data", unavailable_tipranks)
     monkeypatch.setattr(fetcher, "start", noop)
     monkeypatch.setattr(fetcher, "stop", noop)
     monkeypatch.setattr(main, "STOCKS_FILE", tmp_path / "s.json")
     main.cache.pop("NVDA", None)
+    main.tipranks_cache.pop("NVDA", None)
     (tmp_path / "s.json").write_text('["DOCN"]')
     with TestClient(main.app) as c:
         added = c.post("/api/stocks", json={"ticker": "nvda", "name": "NVIDIA Corporation"})
@@ -31,6 +34,7 @@ def test_api(tmp_path, monkeypatch):
         assert c.post("/api/stocks", json={"ticker": "../x"}).status_code == 422
         d = c.get("/api/stocks/NVDA").json()
         assert d["ratings"]["total"] == 17 and d["facts"][0]["label"] == "Sector"
+        assert d["tipranks"]["error"] == "API no disponible"
         assert d["url"].endswith("/NVDA")
         assert c.delete("/api/stocks/NVDA").json() == [{"ticker": "DOCN", "name": ""}]
         assert c.get("/").status_code == 200
@@ -65,17 +69,100 @@ def test_search_yahoo_filters_non_equities_and_duplicates(monkeypatch):
 
 
 def test_stock_uses_cnn_api_when_available(tmp_path, monkeypatch):
+    tipranks_calls = []
+
     async def api_data(ticker):
         return {"profile": {"symbol": ticker, "sector": "Technology"}, "ratings": []}
 
+    async def tipranks_data(ticker):
+        tipranks_calls.append(ticker)
+        return {
+            "ticker": ticker,
+            "smart_score": {"score": 9, "label": "Outperform"},
+            "price_target": {"high": 220, "average": 160, "low": 100},
+        }
+
     monkeypatch.setattr(fetcher, "fetch_api_data", api_data)
+    monkeypatch.setattr(fetcher, "fetch_tipranks_data", tipranks_data)
     monkeypatch.setattr(fetcher, "render", fail_render)
     monkeypatch.setattr(fetcher, "start", noop)
     monkeypatch.setattr(fetcher, "stop", noop)
     monkeypatch.setattr(main, "STOCKS_FILE", tmp_path / "stocks.json")
     main.cache.pop("MSFT", None)
+    main.tipranks_cache.pop("MSFT", None)
     with TestClient(main.app) as c:
         response = c.get("/api/stocks/MSFT")
         assert response.status_code == 200
         assert response.json()["facts"] == [{"label": "Sector", "value": "Technology"}]
         assert response.json()["ratings"] is None
+        assert response.json()["tipranks"] == {
+            "smart_score": {"value": 9.0, "label": "Outperform"},
+            "forecast": {"high": 220.0, "average": 160.0, "low": 100.0},
+        }
+        assert c.get("/api/stocks/MSFT?refresh=1").status_code == 200
+        assert tipranks_calls == ["MSFT"]
+
+
+def test_tipranks_requires_an_api_key(monkeypatch):
+    monkeypatch.delenv("TIPRANKS_API_KEY", raising=False)
+
+    try:
+        fetcher._call_tipranks_tool("DOCN")
+    except fetcher.TipRanksApiError as error:
+        assert "TIPRANKS_API_KEY" in str(error)
+    else:
+        raise AssertionError("La consulta debe informar cuando falta la clave de API.")
+
+
+def test_tipranks_mcp_client_uses_official_tool(monkeypatch):
+    class Response:
+        def __init__(self, payload, headers=None):
+            self.payload = payload
+            self.headers = headers or {}
+
+        def __enter__(self): return self
+        def __exit__(self, *args): pass
+        def read(self): return self.payload
+
+    calls = []
+
+    def fake_urlopen(request, timeout):
+        body = json.loads(request.data)
+        calls.append((body, request.headers))
+        if body["method"] == "initialize":
+            return Response(
+                b'{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-11-25"}}',
+                {"Content-Type": "application/json", "Mcp-Session-Id": "session-1"},
+            )
+        if body["method"] == "notifications/initialized":
+            return Response(b"", {})
+        result = {
+            "jsonrpc": "2.0",
+            "id": 2,
+            "result": {
+                "structuredContent": {
+                    "ticker": "DOCN",
+                    "smart_score": 9,
+                    "average_price_target": 160,
+                    "high_price_target": 220,
+                    "low_price_target": 100,
+                },
+            },
+        }
+        return Response(json.dumps(result).encode(), {"Content-Type": "application/json"})
+
+    monkeypatch.setenv("TIPRANKS_API_KEY", "test-key")
+    monkeypatch.setattr(fetcher, "urlopen", fake_urlopen)
+
+    result = fetcher._call_tipranks_tool("DOCN")
+
+    assert result["ticker"] == "DOCN"
+    assert [call[0]["method"] for call in calls] == [
+        "initialize", "notifications/initialized", "tools/call",
+    ]
+    assert calls[-1][0]["params"] == {
+        "name": "get_assets_data",
+        "arguments": {"tickers": "DOCN"},
+    }
+    assert calls[-1][1]["Mcp-session-id"] == "session-1"
+    assert calls[-1][1]["Mcp-protocol-version"] == "2025-11-25"

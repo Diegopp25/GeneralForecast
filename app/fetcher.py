@@ -1,10 +1,17 @@
-"""Renderiza la página con Chromium headless. CNN rellena estos bloques con JavaScript,
+"""Obtiene datos de CNN y TipRanks; CNN rellena sus bloques con JavaScript,
 así que un simple requests.get() no trae los valores."""
+
+import asyncio
+import json
+import os
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
 
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/124.0 Safari/537.36")
 STOCK_URL = "https://edition.cnn.com/markets/stocks/{ticker}"
 API_BASE = "https://production.dataviz.cnn.io"
+TIPRANKS_MCP_URL = "https://mcp.tipranks.com/mcp/"
 _pw = _browser = None
 
 
@@ -13,6 +20,10 @@ class CNNApiError(Exception):
 
 
 class CNNRenderError(Exception):
+    pass
+
+
+class TipRanksApiError(Exception):
     pass
 
 
@@ -92,3 +103,122 @@ async def render(url: str) -> str:
     finally:
         if page:
             await page.close()
+
+
+def _mcp_response(response, request_id):
+    body = response.read().decode("utf-8")
+    if not body:
+        return None
+
+    content_type = response.headers.get("Content-Type", "")
+    if "text/event-stream" in content_type:
+        messages = []
+        for line in body.splitlines():
+            if line.startswith("data:"):
+                try:
+                    decoded = json.loads(line[5:].strip())
+                    if isinstance(decoded, dict):
+                        messages.append(decoded)
+                except json.JSONDecodeError:
+                    continue
+        message = next((item for item in messages if item.get("id") == request_id), None)
+        if message is None and messages:
+            message = messages[-1]
+    else:
+        message = json.loads(body)
+
+    if message is None:
+        return None
+    if not isinstance(message, dict):
+        raise TipRanksApiError("TipRanks devolvió una respuesta MCP no válida.")
+    if "error" in message:
+        error = message["error"]
+        detail = error.get("message", "respuesta MCP no válida") if isinstance(error, dict) else str(error)
+        raise TipRanksApiError(f"TipRanks MCP: {detail}")
+    return message.get("result")
+
+
+def _call_tipranks_tool(ticker):
+    api_key = os.environ.get("TIPRANKS_API_KEY", "").strip()
+    if not api_key:
+        raise TipRanksApiError(
+            "Falta configurar TIPRANKS_API_KEY para consultar Smart Score y pronóstico."
+        )
+
+    session_id = None
+    protocol_version = "2025-03-26"
+
+    def send(payload, request_id):
+        headers = {
+            "Accept": "application/json, text/event-stream",
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+        }
+        if payload["method"] != "initialize":
+            headers["MCP-Protocol-Version"] = protocol_version
+            if session_id:
+                headers["Mcp-Session-Id"] = session_id
+        request = Request(
+            TIPRANKS_MCP_URL,
+            data=json.dumps(payload).encode("utf-8"),
+            headers=headers,
+        )
+        try:
+            with urlopen(request, timeout=20) as response:
+                return _mcp_response(response, request_id), response.headers.get("Mcp-Session-Id")
+        except HTTPError as error:
+            detail = error.read().decode("utf-8", "replace").strip()
+            message = detail[:300] or error.reason
+            raise TipRanksApiError(
+                f"TipRanks respondió HTTP {error.code}: {message}"
+            ) from error
+        except (URLError, TimeoutError, json.JSONDecodeError) as error:
+            raise TipRanksApiError(f"No pude consultar TipRanks: {error}") from error
+
+    initialize = {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "initialize",
+        "params": {
+            "protocolVersion": "2025-03-26",
+            "capabilities": {},
+            "clientInfo": {"name": "Stock Board", "version": "1.0"},
+        },
+    }
+    initialize_result, session_id = send(initialize, 1)
+    protocol_version = (
+        initialize_result.get("protocolVersion", "2025-03-26")
+        if isinstance(initialize_result, dict) else "2025-03-26"
+    )
+
+    send({"jsonrpc": "2.0", "method": "notifications/initialized"}, None)
+    result, _ = send({
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "tools/call",
+        "params": {"name": "get_assets_data", "arguments": {"tickers": ticker}},
+    }, 2)
+
+    if not isinstance(result, dict):
+        raise TipRanksApiError("TipRanks devolvió una respuesta vacía o no válida.")
+    if result.get("isError"):
+        messages = [
+            item.get("text", "") for item in result.get("content", [])
+            if item.get("type") == "text"
+        ]
+        raise TipRanksApiError("TipRanks: " + (" ".join(messages) or "falló la consulta."))
+    if isinstance(result.get("structuredContent"), (dict, list)):
+        return result["structuredContent"]
+    for item in result.get("content", []):
+        if item.get("type") == "text":
+            try:
+                return json.loads(item["text"])
+            except json.JSONDecodeError as error:
+                raise TipRanksApiError(
+                    "TipRanks devolvió datos que no están en formato JSON."
+                ) from error
+    raise TipRanksApiError("TipRanks no incluyó datos en la respuesta.")
+
+
+async def fetch_tipranks_data(ticker: str):
+    return await asyncio.to_thread(_call_tipranks_tool, ticker)

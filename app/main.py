@@ -15,8 +15,10 @@ STOCKS_FILE = BASE / "stocks.json"
 URL = "https://edition.cnn.com/markets/stocks/{t}"
 SEARCH_URL = "https://query1.finance.yahoo.com/v1/finance/search"
 TTL = 600  # segundos que se reutiliza un resultado antes de volver a consultar CNN
+TIPRANKS_TTL = 7 * 24 * 60 * 60  # evita consumir rápidamente la cuota mensual de TipRanks
 TICKER_RE = re.compile(r"^[A-Z][A-Z0-9.\-]{0,9}$")  # el ticker arma la URL: solo caracteres seguros
 cache: dict[str, tuple[float, dict]] = {}
+tipranks_cache: dict[str, tuple[float, dict]] = {}
 sem = asyncio.Semaphore(2)
 
 
@@ -119,6 +121,7 @@ def delete_stock(ticker: str):
     t = norm(ticker)
     save([item for item in load() if item["ticker"] != t])
     cache.pop(t, None)
+    tipranks_cache.pop(t, None)
     return load()
 
 
@@ -141,6 +144,18 @@ async def get_stock(ticker: str, refresh: bool = False):
                     f"No pude leer {t} en CNN. API: {api_error}; "
                     f"alternativa Playwright: {fallback_error}",
                 ) from fallback_error
+        tipranks_hit = tipranks_cache.get(t)
+        if tipranks_hit and time.time() - tipranks_hit[0] < TIPRANKS_TTL:
+            data["tipranks"] = tipranks_hit[1]
+        else:
+            try:
+                tipranks_data = parser.parse_tipranks_data(
+                    await fetcher.fetch_tipranks_data(t), t
+                )
+                data["tipranks"] = tipranks_data
+                tipranks_cache[t] = (time.time(), tipranks_data)
+            except (fetcher.TipRanksApiError, ValueError, TypeError) as tipranks_error:
+                data["tipranks"] = {"error": str(tipranks_error)}
     data.update(url=URL.format(t=t), fetched_at=datetime.now(timezone.utc).isoformat())
     cache[t] = (time.time(), data)
     return data

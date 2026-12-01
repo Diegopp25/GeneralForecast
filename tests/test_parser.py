@@ -83,3 +83,25 @@ def test_parse_price_from_cnn_page():
         "change": None,
         "percent_change": None,
     }
+
+
+def test_parse_tipranks_score_and_forecast():
+    result = parser.parse_tipranks_data({
+        "ticker": "DOCN",
+        "smart_score": {"score": 9, "label": "Outperform"},
+        "price_target": {"high": "$220.00", "average": "$160.00", "low": "$100.00"},
+    }, "DOCN")
+
+    assert result == {
+        "smart_score": {"value": 9.0, "label": "Outperform"},
+        "forecast": {"high": 220.0, "average": 160.0, "low": 100.0},
+    }
+
+
+def test_parse_tipranks_rejects_mismatched_ticker():
+    try:
+        parser.parse_tipranks_data({"ticker": "PL", "smart_score": 8}, "DOCN")
+    except ValueError as error:
+        assert "no de DOCN" in str(error)
+    else:
+        raise AssertionError("Se deben rechazar datos de otro ticker.")

@@ -6,7 +6,24 @@ quítalo con la `x`; la selección se guarda en `stocks.json`.
 
 La búsqueda usa la API pública de Yahoo Finance para encontrar tickers. Los datos del panel se
 consultan en la API de CNN desde Chromium; si esa API no está disponible, se usa Playwright para
-leer la página de CNN como alternativa.
+leer la página de CNN como alternativa. El Smart Score y el pronóstico de precio a 12 meses se
+consultan en la API oficial de TipRanks y se almacenan en caché durante siete días para reducir el
+uso de cuota.
+
+## Configurar TipRanks
+
+Las tarjetas Smart Score y pronóstico requieren una clave de API de TipRanks. Crea una clave en
+[mcp.tipranks.com/dev/signup](https://mcp.tipranks.com/dev/signup) y configúrala como variable de
+entorno; no la escribas en `stocks.json` ni en el código.
+
+En PowerShell, antes de iniciar la app:
+```powershell
+$env:TIPRANKS_API_KEY = "tr_live_tu_clave"
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+Sin la clave, el resto del panel seguirá disponible y las tarjetas indicarán cómo configurarla.
+TipRanks aplica límites de uso a su API; la consulta de cada ticker se reutiliza durante siete días.
 
 ## Arquitectura
 
@@ -21,9 +38,11 @@ Navegador (PC o celular)
             ├─ Búsqueda de acciones: API pública de Yahoo Finance
             ├─ Datos de mercado: API de CNN desde Chromium
             │    └─ Alternativa: Playwright renderiza la página de CNN
+            ├─ Smart Score y objetivos: API oficial de TipRanks
             ├─ Interpretación de datos: app/parser.py
             ├─ Lista de acciones: stocks.json
-            └─ Caché en memoria: 10 minutos
+            ├─ Caché CNN: 10 minutos
+            └─ Caché TipRanks: 7 días
 ```
 
 La interfaz está en `static/index.html`; las consultas web se gestionan en `app/fetcher.py`.

@@ -50,6 +50,22 @@ dt{color:var(--muted)}dd{margin:0;text-align:right;font-weight:600;word-break:br
 .range{margin-bottom:18px}.range .top{display:flex;justify-content:space-between;color:var(--muted);font-size:13px;margin-bottom:6px}
 .bar{height:8px;border-radius:99px;background:linear-gradient(90deg,var(--sell),var(--hold),var(--buy));opacity:.85}
 .range .nums{display:flex;justify-content:space-between;font-weight:600;margin-top:6px}
+.insights-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:16px}
+.score-description{margin-bottom:18px!important}
+.score-meter{position:relative;padding-top:32px;margin:0 0 14px}
+.score-scale{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:3px}
+.score-scale i{height:12px;background:#d50000}.score-scale i:nth-child(n+4):nth-child(-n+6){background:#e5a900}.score-scale i:nth-child(n+7){background:#008561}
+.score-marker{position:absolute;top:0;transform:translateX(-50%);min-width:52px;padding:2px 6px;background:#008561;color:#fff;text-align:center;font-size:26px;font-weight:700;line-height:1.35}
+.score-marker:after{content:"";position:absolute;left:50%;bottom:-7px;transform:translateX(-50%);border-left:7px solid transparent;border-right:7px solid transparent;border-top:7px solid #008561}
+.score-endpoints{display:flex;justify-content:space-between;color:var(--muted);font-size:12px}
+.forecast-chart{width:100%;height:auto;max-height:210px}
+.forecast-chart text{font:12px system-ui,-apple-system,Segoe UI,sans-serif;fill:var(--text)}
+.forecast-values{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}
+.forecast-value{padding:10px;border:1px solid var(--line);border-radius:8px;text-align:center}
+.forecast-value span{display:block;color:var(--muted);font-size:12px}
+.forecast-value strong{display:block;font-variant-numeric:tabular-nums}
+.forecast-up,.forecast-down{font-size:12px;font-weight:600}
+.forecast-up{color:var(--buy)}.forecast-down{color:var(--sell)}
 .donut{display:flex;align-items:center;gap:20px;flex-wrap:wrap}
 .donut svg{width:150px;height:150px;flex:none}
 .donut .c{font-size:7px;font-weight:700;fill:var(--text);text-anchor:middle}.donut .s{font-size:3px;fill:var(--muted);text-anchor:middle}
@@ -59,7 +75,7 @@ dt{color:var(--muted)}dd{margin:0;text-align:right;font-weight:600;word-break:br
  body{flex-direction:column}
  aside{width:100%;height:auto;position:static;border-right:0;border-bottom:1px solid var(--line)}
  #list{flex-direction:row;overflow-x:auto;flex:none}#list li{white-space:nowrap;gap:6px}
- main{padding:16px}h1{font-size:26px}.grid{grid-template-columns:1fr}
+ main{padding:16px}h1{font-size:26px}.grid,.insights-grid{grid-template-columns:1fr}
 }
 @media(min-width:761px) and (max-width:1000px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
@@ -111,6 +127,39 @@ function donut(r) {
   return `<div class="donut"><svg viewBox="0 0 42 42">${arcs}<text class="c" x="21" y="22.5">${r.total ?? ""}</text><text class="s" x="21" y="27">analistas</text></svg><div class="lg">${legend}</div></div>`;
 }
 
+function scoreCard(t, ticker) {
+  if (!t || t.error) return `<section class="card"><h2>Smart Score</h2><p class="${t && t.error ? "err" : "muted"}">${esc(t && t.error || "Sin datos disponibles de TipRanks.")}</p>${!t || (t.error || "").includes("TIPRANKS_API_KEY") ? `<p class="muted" style="margin-top:8px"><a href="https://mcp.tipranks.com/dev/signup" target="_blank" rel="noopener">Configurar acceso gratuito a TipRanks ↗</a></p>` : ""}</section>`;
+  const score = t.smart_score;
+  if (!score) return `<section class="card"><h2>Smart Score</h2><p class="muted">TipRanks no tiene un Smart Score disponible para este ticker.</p></section>`;
+  const value = Number(score.value);
+  const position = Math.max(0, Math.min(100, (value - 1) / 9 * 100));
+  const scoreLabels = {"Outperform": "Supera al mercado", "Neutral": "Neutral", "Underperform": "Por debajo del mercado"};
+  const label = scoreLabels[score.label] || score.label || (value >= 8 ? "Supera al mercado" : value >= 5 ? "Neutral" : "Por debajo del mercado");
+  return `<section class="card"><h2>Smart Score</h2><p class="score-description">${esc(ticker)} tiene una calificación <b>${esc(label)}</b> de TipRanks.</p><div class="score-meter" role="img" aria-label="Smart Score ${value} de 10"><div class="score-marker" style="left:${position}%">${value}</div><div class="score-scale">${Array.from({length: 10}, () => "<i></i>").join("")}</div></div><div class="score-endpoints"><span>1 · Bajo</span><span>10 · Alto</span></div></section>`;
+}
+
+function forecastCard(t, price) {
+  if (!t || t.error) return `<section class="card"><h2>Pronóstico de la acción a 1 año</h2><p class="${t && t.error ? "err" : "muted"}">${esc(t && t.error || "Sin datos disponibles de TipRanks.")}</p>${!t || (t.error || "").includes("TIPRANKS_API_KEY") ? `<p class="muted" style="margin-top:8px"><a href="https://mcp.tipranks.com/dev/signup" target="_blank" rel="noopener">Configurar acceso gratuito a TipRanks ↗</a></p>` : ""}</section>`;
+  const f = t.forecast;
+  if (!f || [f.high, f.average, f.low].every(value => value == null)) return `<section class="card"><h2>Pronóstico de la acción a 1 año</h2><p class="muted">TipRanks no tiene un rango de pronóstico disponible para este ticker.</p></section>`;
+  const currentPrice = price && Number(price.current);
+  const targets = [
+    {key: "high", label: "Alto", y: 30, color: "var(--buy)"},
+    {key: "average", label: "Promedio", y: 88, color: "var(--text)"},
+    {key: "low", label: "Bajo", y: 146, color: "var(--sell)"},
+  ];
+  const points = targets.filter(item => f[item.key] != null).map(item =>
+    `<line x1="140" y1="88" x2="315" y2="${item.y}" stroke="${item.color}" stroke-width="3" stroke-dasharray="2 7" stroke-linecap="round"/><circle cx="140" cy="88" r="6" fill="var(--text)"/>`).join("");
+  const values = targets.map(item => {
+    const target = f[item.key];
+    if (target == null) return "";
+    const change = currentPrice > 0 ? (Number(target) / currentPrice - 1) * 100 : null;
+    return `<div class="forecast-value"><span>${item.label}</span><strong>${formatPrice(target)}</strong>${change == null ? "" : `<small class="${change >= 0 ? "forecast-up" : "forecast-down"}">${change > 0 ? "+" : ""}${formatPrice(change)}%</small>`}</div>`;
+  }).join("");
+  const labels = targets.map(item => f[item.key] == null ? "" : `<text x="324" y="${item.y + 4}">${item.label}</text>`).join("");
+  return `<section class="card"><h2>Pronóstico de la acción a 1 año</h2><svg class="forecast-chart" viewBox="0 0 420 176" role="img" aria-label="Pronóstico a 12 meses"><line x1="140" y1="14" x2="140" y2="160" stroke="var(--line)" stroke-dasharray="3 5"/>${points}<text x="8" y="81">Precio actual</text><text x="8" y="101">${currentPrice > 0 ? formatPrice(currentPrice) : "–"}</text>${labels}</svg><div class="forecast-values">${values}</div><p class="muted" style="margin-top:10px;font-size:12px">Consenso de analistas de TipRanks a 12 meses; son estimaciones, no garantías.</p></section>`;
+}
+
 function render(d) {
   const facts = d.facts.map(f => `<dt>${esc(tr(f.label))}</dt><dd>${f.href ? `<a href="${esc(f.href)}" target="_blank" rel="noopener">${esc(f.value)}</a>` : esc(f.value)}</dd>`).join("");
   const ranges = d.ranges.map(r => `<div class="range"><div class="top"><span>${esc(tr(r.label))}</span></div><div class="bar"></div><div class="nums"><span>${r.low ?? "–"}</span><span>${r.high ?? "–"}</span></div></div>`).join("") || `<p class="muted">Sin datos.</p>`;
@@ -126,7 +175,8 @@ function render(d) {
       <section class="card"><h2>Datos clave</h2><dl>${facts}</dl></section>
       <section class="card"><h2>Rangos de precio</h2>${ranges}</section>
       <section class="card"><h2>Calificación de analistas</h2>${donut(d.ratings)}</section>
-    </div>`;
+    </div>
+    <div class="insights-grid">${scoreCard(d.tipranks, d.ticker)}${forecastCard(d.tipranks, d.price)}</div>`;
   if (d.description) {
     $("#main").insertAdjacentHTML("beforeend", `<section class="card about"><h2>Acerca de</h2><p>${esc(d.description)}</p></section>`);
   }

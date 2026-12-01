@@ -18,6 +18,130 @@ def _num(s):
         return None
 
 
+def _pick(data, *names):
+    if not isinstance(data, dict):
+        return None
+    normalized = {re.sub(r"[^a-z0-9]", "", key.lower()): value for key, value in data.items()}
+    for name in names:
+        key = re.sub(r"[^a-z0-9]", "", name.lower())
+        if key in normalized:
+            return normalized[key]
+    return None
+
+
+def _target_number(value):
+    if isinstance(value, (int, float)):
+        return float(value)
+    if isinstance(value, str):
+        match = re.search(r"-?\d[\d,]*(?:\.\d+)?", value)
+        return _num(match.group(0)) if match else None
+    return None
+
+
+def _tipranks_stock(data, ticker):
+    if isinstance(data, list):
+        for item in data:
+            if isinstance(item, dict) and str(_pick(item, "ticker", "symbol") or "").upper() == ticker:
+                return item
+        if len(data) == 1 and isinstance(data[0], dict):
+            symbol = str(_pick(data[0], "ticker", "symbol") or "").upper()
+            if symbol and symbol != ticker:
+                raise ValueError(f"TipRanks devolvió datos de {symbol}, no de {ticker}.")
+            return data[0]
+        return None
+    if not isinstance(data, dict):
+        return None
+
+    symbol = str(_pick(data, "ticker", "symbol") or "").upper()
+    if symbol and symbol != ticker:
+        raise ValueError(f"TipRanks devolvió datos de {symbol}, no de {ticker}.")
+    if symbol:
+        return data
+
+    for key in ("data", "asset_data", "assetData", "assets", "assets_data", "assetsData",
+                "results", "stocks", "items"):
+        nested = data.get(key)
+        if nested is not None:
+            stock = _tipranks_stock(nested, ticker)
+            if stock is not None:
+                return stock
+    if ticker in data and isinstance(data[ticker], dict):
+        return _tipranks_stock(data[ticker], ticker)
+    return data
+
+
+def parse_tipranks_data(data, ticker):
+    stock = _tipranks_stock(data, ticker)
+    if stock is None:
+        raise ValueError(f"TipRanks no devolvió datos para {ticker}.")
+
+    score_data = _pick(stock, "smart_score", "smartScore", "smart_score_data")
+    score = _target_number(score_data)
+    score_label = None
+    if isinstance(score_data, dict):
+        score = _target_number(_pick(score_data, "score", "value"))
+        score_label = _pick(score_data, "label", "rating", "sentiment")
+    if score is None:
+        score = _target_number(_pick(stock, "smart_score_value", "smartScoreValue"))
+    if score_label is None:
+        score_label = _pick(stock, "smart_score_label", "smartScoreLabel", "smart_score_rating")
+    if score is not None and not 1 <= score <= 10:
+        raise ValueError(f"TipRanks devolvió un Smart Score fuera de rango para {ticker}.")
+
+    target_data = _pick(
+        stock, "forecast", "analyst_forecast", "analystForecast",
+        "price_target", "priceTarget", "price_target_data", "priceTargetData",
+    )
+    if not isinstance(target_data, dict):
+        target_data = {}
+
+    average = _target_number(_pick(
+        target_data, "average", "avg", "mean", "median", "average_price_target",
+        "averagePriceTarget", "avg_price_target", "avgPriceTarget", "price_target",
+        "priceTarget", "target_price", "targetPrice", "median_price_target",
+        "medianPriceTarget", "price_target_median", "priceTargetMedian",
+        "target_median", "targetMedian",
+    ))
+    if average is None:
+        average = _target_number(_pick(
+            stock, "average_price_target", "averagePriceTarget", "avg_price_target",
+            "avgPriceTarget", "target_price", "targetPrice", "price_target", "priceTarget",
+        ))
+    high = _target_number(_pick(
+        target_data, "high", "highest", "high_price_target", "highPriceTarget",
+        "price_target_high", "priceTargetHigh", "highest_price_target",
+        "highestPriceTarget", "high_target", "highTarget", "high_forecast",
+        "highForecast", "target_high", "targetHigh",
+    ))
+    low = _target_number(_pick(
+        target_data, "low", "lowest", "low_price_target", "lowPriceTarget",
+        "price_target_low", "priceTargetLow", "lowest_price_target",
+        "lowestPriceTarget", "low_target", "lowTarget", "low_forecast",
+        "lowForecast", "target_low", "targetLow",
+    ))
+    if high is None:
+        high = _target_number(_pick(
+            stock, "high_price_target", "highPriceTarget", "price_target_high",
+            "priceTargetHigh", "high_target", "highTarget", "target_high", "targetHigh",
+        ))
+    if low is None:
+        low = _target_number(_pick(
+            stock, "low_price_target", "lowPriceTarget", "price_target_low",
+            "priceTargetLow", "low_target", "lowTarget", "target_low", "targetLow",
+        ))
+
+    if score is None and average is None and high is None and low is None:
+        raise ValueError(f"TipRanks no devolvió Smart Score ni pronóstico para {ticker}.")
+
+    forecast = {"high": high, "average": average, "low": low}
+    if high is not None and low is not None and high < low:
+        raise ValueError(f"TipRanks devolvió un rango de pronóstico no válido para {ticker}.")
+    return {
+        "smart_score": {"value": score, "label": score_label} if score is not None else None,
+        "forecast": forecast if any(value is not None for value in forecast.values()) else None,
+    }
+
+
 def parse_keyfacts(soup):
     root = soup.select_one(".markets-keyfacts")
     if not root:
