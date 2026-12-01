@@ -68,12 +68,19 @@ h1{margin:0;font-size:30px}header a{color:var(--accent);text-decoration:none;fon
 .price-chart .last-close{stroke:var(--muted);stroke-dasharray:4 4}
 .chart-loading{min-height:120px;display:grid;place-items:center}
 .chart-toolbar{margin:14px 0}
-.portfolio-description{margin:0 0 16px}
-.portfolio-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px}
-.portfolio-stats .card{margin:0}
-.portfolio-total{display:block;font-size:24px;font-variant-numeric:tabular-nums;margin:4px 0}
+.portfolio-board{padding:16px;border:1px solid var(--line);border-radius:16px;background:var(--panel)}
+.portfolio-board-header{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:18px}
+.portfolio-board-header h1{font-size:22px}
+.portfolio-description{margin:4px 0 0;color:var(--muted)}
+.portfolio-actions{display:flex;align-items:center;gap:8px}
+.portfolio-icon-button{width:40px;height:40px;padding:0;display:grid;place-items:center}
+.portfolio-icon-button svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.portfolio-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin:0 0 20px}
+.portfolio-stat{min-width:0;padding:4px 10px}
+.portfolio-stat h2{margin:0 0 7px;font-size:13px;font-weight:500;letter-spacing:0;text-transform:none;color:var(--text)}
+.portfolio-total{display:block;font-size:20px;font-variant-numeric:tabular-nums;margin:4px 0}
 .portfolio-total.up{color:var(--buy)}.portfolio-total.down{color:var(--sell)}
-.portfolio-positions{margin:0 0 16px}
+.portfolio-positions{margin:0 0 18px}
 .portfolio-positions h2{margin-bottom:6px}
 .portfolio-positions>p{margin:0 0 12px}
 .portfolio-position-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:9px 0;border-top:1px solid var(--line)}
@@ -81,6 +88,11 @@ h1{margin:0;font-size:30px}header a{color:var(--accent);text-decoration:none;fon
 .portfolio-position-name small{color:var(--muted);font-size:12px}
 .shares-entry{display:flex;align-items:center;gap:8px;white-space:nowrap}
 .shares-input{width:110px;padding:7px 9px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--text);text-align:right}
+.portfolio-chart-card{padding:14px;border:1px solid var(--line);border-radius:12px}
+.portfolio-chart-card h2{margin:0 0 12px;font-size:18px;font-weight:600;letter-spacing:0;text-transform:none;color:var(--text)}
+.portfolio-skeleton{height:250px;display:grid;place-items:center;color:var(--muted)}
+.skeleton-stats{height:16px;border-radius:999px;background:var(--line);opacity:.65}
+.skeleton-stats.short{width:65%;height:12px;margin-top:8px}
 .meta{color:var(--muted);font-size:13px;display:flex;gap:10px;align-items:center}
 .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:16px}
@@ -120,7 +132,6 @@ dt{color:var(--muted)}dd{margin:0;text-align:right;font-weight:600;word-break:br
 .lg{display:flex;flex-direction:column;gap:6px}.lg i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px}
 .favorites-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px}
 .favorites-heading h1{font-size:26px}
-.portfolio-actions{display:flex;align-items:center;gap:8px}
 .favorites-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px}
 .favorite-card{margin:0}
 .favorite-card header{margin-bottom:14px}
@@ -138,11 +149,18 @@ dt{color:var(--muted)}dd{margin:0;text-align:right;font-weight:600;word-break:br
 .favorite-card .donut svg{width:112px;height:112px}
 .favorite-card .lg{font-size:13px}
 .muted{color:var(--muted)}.err{color:var(--sell)}
+@media(max-width:900px){.portfolio-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:760px){
  body{flex-direction:column}
  aside{width:100%;height:auto;position:static;border-right:0;border-bottom:1px solid var(--line)}
  #list{flex-direction:row;overflow-x:auto;flex:none}#list li{white-space:nowrap;gap:6px}
  main{padding:16px}h1{font-size:26px}.grid,.insights-grid{grid-template-columns:1fr}
+ .portfolio-board{padding:12px}.portfolio-board-header h1{font-size:20px}
+}
+@media(max-width:480px){
+ .portfolio-stats{grid-template-columns:1fr 1fr;gap:8px}
+ .portfolio-stat{padding:4px}.portfolio-total{font-size:18px}
+ .portfolio-board-header{align-items:center}
 }
 @media(min-width:761px) and (max-width:1000px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
@@ -173,7 +191,7 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt
 const formatPrice = n => Number(n).toLocaleString("es-ES", {minimumFractionDigits: 2, maximumFractionDigits: 4});
 const CHART_PERIODS = ["1D", "5D", "1M", "6M", "YTD", "1Y", "5Y"];
 let stocks = [], current = null, activeView = "stock", seq = 0, searchSeq = 0, searchTimer = null, matches = [];
-let chartPeriod = "1D", chartRequest = 0, chartRefreshTimer = null, positionsHidden = false;
+let chartPeriod = "1D", chartRequest = 0, chartRefreshTimer = null, positionsHidden = true;
 
 async function api(path, opt) {
   const r = await fetch("/api" + path, opt);
@@ -432,6 +450,12 @@ function portfolioPositions(favorites, hidden) {
   return `<section class="card portfolio-positions" id="portfolioPositions" ${hidden ? "hidden" : ""}><h2>Mis posiciones</h2><p class="muted">Indica cuántas acciones tienes; admite fracciones. Se guarda al salir del campo.</p><div id="shareInputs">${rows}</div><p class="err" id="sharesError" aria-live="polite"></p></section>`;
 }
 
+function portfolioSkeleton() {
+  const labels = ["Ganancia / Pérdida", "Rendimiento", "Capital de referencia", "Valor actual estimado"];
+  return `<div class="portfolio-stats">${labels.map(label =>
+    `<section class="portfolio-stat"><h2>${label}</h2><div class="skeleton-stats"></div><div class="skeleton-stats short"></div></section>`).join("")}</div><section class="portfolio-chart-card"><h2>Variación de ganancia / pérdida</h2><div class="portfolio-skeleton">Cargando gráfica…</div></section>`;
+}
+
 async function showPortfolio(refresh = false) {
   activeView = "portfolio";
   renderList();
@@ -446,11 +470,29 @@ async function showPortfolio(refresh = false) {
     $("#main").innerHTML = `<h1>Ganancia de favoritos</h1><p class="muted">${message}</p>`;
     return;
   }
-  $("#main").innerHTML = `<div class="favorites-heading"><h1>Ganancia de favoritos</h1><div class="portfolio-actions"><button class="btn ghost" id="togglePositions" aria-controls="portfolioPositions" aria-expanded="${!positionsHidden}">${positionsHidden ? "Mostrar posiciones" : "Ocultar posiciones"}</button><button class="btn ghost" id="refreshPortfolio">Actualizar</button></div></div><p class="muted portfolio-description">Ganancia desde el cierre anterior, actualizada cada minuto.</p>${portfolioPositions(favorites, positionsHidden)}<div id="portfolioResults"><p class="muted chart-loading">Calculando la cartera…</p></div>`;
+  const positionsLabel = positionsHidden ? "Mostrar posiciones" : "Ocultar posiciones";
+  $("#main").innerHTML = `
+    <section class="portfolio-board">
+      <div class="portfolio-board-header">
+        <div><h1>Ganancia de favoritos</h1><p class="portfolio-description">Ganancia desde el cierre anterior, actualizada cada minuto.</p></div>
+        <div class="portfolio-actions">
+          <button class="btn ghost portfolio-icon-button" id="togglePositions" aria-controls="portfolioPositions" aria-expanded="${!positionsHidden}" aria-label="${positionsLabel}" title="${positionsLabel}">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>
+          </button>
+          <button class="btn ghost portfolio-icon-button" id="refreshPortfolio" aria-label="Actualizar cartera" title="Actualizar cartera">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5"/><path d="M4.9 9A7.5 7.5 0 0 1 18 5.5L20 7M4 17v-5h5"/><path d="M19.1 15A7.5 7.5 0 0 1 6 18.5L4 17"/></svg>
+          </button>
+        </div>
+      </div>
+      ${portfolioPositions(favorites, positionsHidden)}
+      <div id="portfolioResults">${portfolioSkeleton()}</div>
+    </section>`;
   $("#togglePositions").onclick = () => {
     positionsHidden = !positionsHidden;
     $("#portfolioPositions").hidden = positionsHidden;
-    $("#togglePositions").textContent = positionsHidden ? "Mostrar posiciones" : "Ocultar posiciones";
+    const label = positionsHidden ? "Mostrar posiciones" : "Ocultar posiciones";
+    $("#togglePositions").setAttribute("aria-label", label);
+    $("#togglePositions").setAttribute("title", label);
     $("#togglePositions").setAttribute("aria-expanded", String(!positionsHidden));
   };
   $("#refreshPortfolio").onclick = () => showPortfolio(true);
@@ -502,12 +544,12 @@ async function showPortfolio(refresh = false) {
     };
     $("#portfolioResults").innerHTML = `
       <div class="portfolio-stats">
-        <section class="card"><h2>Ganancia / pérdida</h2><strong class="portfolio-total ${changeClass}">${result.gain > 0 ? "+" : ""}${money(result.gain)}</strong><span class="muted">desde el cierre anterior</span></section>
-        <section class="card"><h2>Rendimiento</h2><strong class="portfolio-total ${changeClass}">${result.percent_gain > 0 ? "+" : ""}${formatPrice(result.percent_gain)}%</strong><span class="muted">${formatShares(result.shares_count)} acciones en ${result.tickers.length} favorita(s)</span></section>
-        <section class="card"><h2>Capital de referencia</h2><strong class="portfolio-total">${money(result.cost_basis)}</strong><span class="muted">suma de cierres anteriores</span></section>
-        <section class="card"><h2>Valor actual estimado</h2><strong class="portfolio-total">${money(result.current_value)}</strong><span class="muted">suma de precios actuales</span></section>
+        <section class="portfolio-stat"><h2>Ganancia / Pérdida</h2><strong class="portfolio-total ${changeClass}">${result.gain > 0 ? "+" : ""}${money(result.gain)}</strong><span class="muted">desde el cierre anterior</span></section>
+        <section class="portfolio-stat"><h2>Rendimiento</h2><strong class="portfolio-total ${changeClass}">${result.percent_gain > 0 ? "+" : ""}${formatPrice(result.percent_gain)}%</strong><span class="muted">${formatShares(result.shares_count)} acciones en ${result.tickers.length} favorita(s)</span></section>
+        <section class="portfolio-stat"><h2>Capital de referencia</h2><strong class="portfolio-total">${money(result.cost_basis)}</strong><span class="muted">suma de cierres anteriores</span></section>
+        <section class="portfolio-stat"><h2>Valor actual estimado</h2><strong class="portfolio-total">${money(result.current_value)}</strong><span class="muted">suma de precios actuales</span></section>
       </div>
-      <section class="card chart-card"><div class="chart-heading"><h2>Variación de ganancia / pérdida</h2></div>${chartSvg(chart, "1D")}</section>`;
+      <section class="portfolio-chart-card"><h2>Variación de ganancia / pérdida</h2>${chartSvg(chart, "1D")}</section>`;
     scheduleChartRefresh();
   } catch (error) {
     if (request === seq && activeView === "portfolio") {
