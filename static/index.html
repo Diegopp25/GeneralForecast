@@ -105,27 +105,6 @@ dt{color:var(--muted)}dd{margin:0;text-align:right;font-weight:600;word-break:br
 .range{margin-bottom:18px}.range .top{display:flex;justify-content:space-between;color:var(--muted);font-size:13px;margin-bottom:6px}
 .bar{height:8px;border-radius:99px;background:linear-gradient(90deg,var(--sell),var(--hold),var(--buy));opacity:.85}
 .range .nums{display:flex;justify-content:space-between;font-weight:600;margin-top:6px}
-.insights-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:16px}
-.score-description{margin-bottom:18px!important}
-.score-meter{position:relative;padding-top:54px;margin:0 0 14px}
-.score-scale{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:3px}
-.score-scale i{height:12px;background:#d50000}.score-scale i:nth-child(n+4):nth-child(-n+6){background:#e5a900}.score-scale i:nth-child(n+7){background:#008561}
-.score-marker{position:absolute;top:0;transform:translateX(-50%);min-width:48px;padding:1px 5px;background:#008561;color:#fff;text-align:center;font-size:24px;font-weight:700;line-height:1.35}
-.score-marker.score-low{background:#d50000}.score-marker.score-mid{background:#e5a900;color:var(--text)}.score-marker.score-high{background:#008561}
-.score-marker:after{content:"";position:absolute;left:50%;bottom:-7px;transform:translateX(-50%);border-left:7px solid transparent;border-right:7px solid transparent;border-top:7px solid #008561}
-.score-marker.score-low:after{border-top-color:#d50000}.score-marker.score-mid:after{border-top-color:#e5a900}.score-marker.score-high:after{border-top-color:#008561}
-.score-endpoints{display:flex;justify-content:space-between;color:var(--muted);font-size:12px}
-.forecast-chart{width:100%;height:auto;max-height:210px}
-.forecast-chart text{font:12px system-ui,-apple-system,Segoe UI,sans-serif;fill:var(--text)}
-.forecast-values{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}
-.forecast-value{padding:10px;border:1px solid var(--line);border-radius:8px;text-align:center}
-.forecast-value span{display:block;color:var(--muted);font-size:12px}
-.forecast-value strong{display:block;font-variant-numeric:tabular-nums}
-.forecast-up,.forecast-down{font-size:12px;font-weight:600}
-.forecast-up{color:var(--buy)}.forecast-down{color:var(--sell)}
-.tipranks-panel{margin-top:16px}
-.tipranks-panel p{margin:0 0 12px}
-.tipranks-results{margin-top:16px}
 .donut{display:flex;align-items:center;gap:20px;flex-wrap:wrap}
 .donut svg{width:150px;height:150px;flex:none}
 .donut .c{font-size:7px;font-weight:700;fill:var(--text);text-anchor:middle}.donut .s{font-size:3px;fill:var(--muted);text-anchor:middle}
@@ -154,7 +133,7 @@ dt{color:var(--muted)}dd{margin:0;text-align:right;font-weight:600;word-break:br
  body{flex-direction:column}
  aside{width:100%;height:auto;position:static;border-right:0;border-bottom:1px solid var(--line)}
  #list{flex-direction:row;overflow-x:auto;flex:none}#list li{white-space:nowrap;gap:6px}
- main{padding:16px}h1{font-size:26px}.grid,.insights-grid{grid-template-columns:1fr}
+ main{padding:16px}h1{font-size:26px}.grid{grid-template-columns:1fr}
  .portfolio-board{padding:12px}.portfolio-board-header h1{font-size:20px}
 }
 @media(max-width:480px){
@@ -202,6 +181,21 @@ dt{color:var(--muted)}dd{margin:0;text-align:right;font-weight:600;word-break:br
 #sidebar #list li .favorite-toggle,#sidebar #list li .x{font-size:13px;padding:1px 3px}
 #sidebar #list li.on{background:var(--bg);color:var(--accent)}
 #sidebar #list li.on:before{display:none}
+#sidebar{transition:width .18s ease}
+body.actions-expanded #sidebar{width:320px}
+body.actions-expanded #sidebar .side-link{min-height:48px;padding:9px 14px;flex-direction:row;justify-content:flex-start;gap:12px;text-align:left}
+body.actions-expanded #sidebar .side-link span{font-size:14px}
+body.actions-expanded #sidebar .actions-toggle{min-height:48px;padding:9px 14px;flex-direction:row;gap:12px}
+body.actions-expanded #sidebar .actions-toggle span{font-size:14px}
+body.actions-expanded #sidebar .actions-toggle .chevron{margin-left:auto}
+body.actions-expanded #sidebar #list{display:flex;flex-direction:column;gap:5px;padding:8px 0 0;border-top:1px solid var(--line)}
+body.actions-expanded #sidebar #list li{min-height:58px;padding:8px 6px;gap:5px;font-size:14px}
+body.actions-expanded #sidebar #list li>span{align-items:flex-start}
+body.actions-expanded #sidebar #list li small{display:block;font-size:12px}
+body.actions-expanded #sidebar #list li .favorite-toggle,body.actions-expanded #sidebar #list li .x{width:30px;height:30px;padding:3px;font-size:17px}
+body.actions-expanded #sidebar #list li:hover{background:var(--bg)}
+body.actions-expanded .app-header{left:320px}
+body.actions-expanded main{width:calc(100% - 320px);margin-left:320px}
 #sidebar #searchResults{list-style:none}
 #sidebar #searchResults button{display:block}
 #sidebar[hidden]{display:none}
@@ -212,6 +206,43 @@ body.menu-hidden main{margin-left:0;padding-top:100px}
 main{width:calc(100% - 100px);max-width:none;margin-left:100px;padding:100px 28px 28px}
 .stock-heading{gap:28px}
 .stock-heading .price-summary{min-width:170px;padding-left:22px;border-left:1px solid var(--line)}
+.stock-header{align-items:center}
+.stock-title h1{font-size:36px;line-height:1.15}
+.stock-title-row{display:flex;align-items:center;gap:12px}
+.stock-title-row .favorite-action{width:42px;height:42px;padding:0;display:grid;place-items:center;border:0;border-radius:50%;background:transparent;color:var(--muted);font-size:30px;line-height:1;cursor:pointer}
+.stock-title-row .favorite-action:hover{background:var(--bg);color:#e5a900}
+.stock-title-row .favorite-action[aria-pressed="true"]{color:#e5a900}
+.stock-title-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px}
+.stock-title-actions a{font-size:15px}
+.price-label{font-size:14px}
+.price-value{font-size:32px}
+.price-change{font-size:16px}
+.stock-header .meta{font-size:14px}
+.tipranks-summary{min-width:170px;min-height:68px;padding-left:22px;border-left:1px solid var(--line);display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:6px}
+.score-load{padding:7px 10px;font-size:13px}
+.smart-score-badge{display:grid;grid-template-columns:auto auto;align-items:baseline;column-gap:8px}
+.smart-score-badge>span:first-child{grid-column:1/-1;font-size:13px;color:var(--muted)}
+.smart-score-badge strong{font-size:26px;line-height:1.2;font-variant-numeric:tabular-nums}
+.smart-score-badge strong small{font-size:14px;color:var(--muted);font-weight:500}
+.smart-score-badge>span:last-child{font-size:13px;font-weight:600;color:var(--buy)}
+.smart-score-badge.score-low>span:last-child{color:var(--sell)}
+.smart-score-badge.score-mid>span:last-child{color:#a97b00}
+.smart-score-error{margin:0;font-size:12px}
+.stock-details-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.stock-details-grid .card{padding:24px}
+.stock-details-grid .card h2,.about h2{font-size:18px;letter-spacing:0;text-transform:none;color:var(--text)}
+dl{gap:10px 20px}
+dt,dd{font-size:15px}
+.range{margin-bottom:22px}
+.range .top{font-size:15px}
+.bar{height:12px}
+.range .nums{font-size:15px}
+.about{margin:0;padding:24px}
+.about p{font-size:17px;line-height:1.75}
+.ratings-card .donut{gap:28px}
+.ratings-card .donut svg{width:190px;height:190px}
+.ratings-card .lg{font-size:16px;gap:10px}
+.ratings-card .lg i{width:12px;height:12px}
 .chart-card{padding:20px}
 .card{box-shadow:0 1px 2px #17203308}
 .chart-area{fill:rgba(0,190,150,.16)!important}
@@ -221,6 +252,17 @@ main{width:calc(100% - 100px);max-width:none;margin-left:100px;padding:100px 28p
 @media(max-width:760px){
  body{display:block}
  #sidebar{width:100%;height:auto;max-height:48vh;position:fixed;top:auto;bottom:0;padding:8px;border:1px solid var(--line);border-radius:16px 16px 0 0;background:var(--panel);box-shadow:0 -8px 30px #0002;overflow:visible}
+ body.actions-expanded #sidebar{width:100%}
+ body.actions-expanded #sidebar .side-link{min-height:56px;padding:8px 4px;flex-direction:column;align-items:center;justify-content:center;gap:4px;text-align:center}
+ body.actions-expanded #sidebar .side-link span{font-size:12px}
+ body.actions-expanded #sidebar .actions-toggle{min-height:56px;padding:8px 4px;flex-direction:column;gap:4px}
+ body.actions-expanded #sidebar .actions-toggle span{font-size:12px}
+ body.actions-expanded #sidebar .actions-toggle .chevron{margin-left:0}
+ body.actions-expanded #sidebar #list{position:fixed;left:8px;right:8px;top:auto;bottom:90px;width:auto;height:auto;max-height:calc(48vh - 100px);padding:6px;flex-direction:column;flex-wrap:nowrap;justify-content:flex-start;gap:4px;border:1px solid var(--line);border-radius:12px;background:var(--panel);box-shadow:0 4px 20px #0002}
+ body.actions-expanded #sidebar #list li{width:auto;min-height:58px;padding:8px 10px}
+ body.actions-expanded #sidebar #list li small{display:block}
+ body.actions-expanded .app-header{left:0}
+ body.actions-expanded main{width:100%;margin-left:0}
  #sidebar .sidebar-top{position:fixed;z-index:13;top:10px;left:10px;width:40px;height:40px;display:grid}
  #sidebar .side-nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
  #sidebar .side-link,#sidebar .actions-toggle{min-height:56px}
@@ -237,6 +279,17 @@ main{width:calc(100% - 100px);max-width:none;margin-left:100px;padding:100px 28p
  .topbar-user .user-avatar{width:30px;height:30px}
  .topbar-decoration{width:20px;height:20px}
  main{width:100%;margin-left:0;padding:126px 14px 100px}
+ .stock-header{align-items:flex-start}
+ .stock-heading{gap:16px}
+ .stock-title h1{font-size:30px}
+ .stock-heading .price-summary{min-width:145px;padding-left:14px}
+ .tipranks-summary{min-width:145px;padding-left:14px}
+ .price-value{font-size:26px}
+ .price-change{font-size:14px}
+ .stock-details-grid{grid-template-columns:1fr}
+ .stock-details-grid .card,.about{padding:18px}
+ .ratings-card .donut svg{width:160px;height:160px}
+ .ratings-card .lg{font-size:14px}
  body.menu-hidden main{padding-top:126px}
  body.menu-hidden .app-header{padding-left:68px}
  #showMenu{top:10px;left:10px;width:40px;height:40px}
@@ -318,6 +371,7 @@ function setMenuHidden(hidden) {
   $("#sidebar").hidden = hidden;
   $("#showMenu").hidden = !hidden;
   document.body.classList.toggle("menu-hidden", hidden);
+  document.body.classList.toggle("actions-expanded", !hidden && $("#list").classList.contains("expanded"));
   $("#hideMenu").setAttribute("aria-expanded", String(!hidden));
   $("#showMenu").setAttribute("aria-expanded", String(!hidden));
   (hidden ? $("#showMenu") : $("#hideMenu")).focus();
@@ -332,6 +386,7 @@ $("#toggleActions").onclick = () => {
   const expanded = $("#toggleActions").getAttribute("aria-expanded") !== "true";
   $("#toggleActions").setAttribute("aria-expanded", String(expanded));
   $("#list").classList.toggle("expanded", expanded);
+  document.body.classList.toggle("actions-expanded", expanded && !$("#sidebar").hidden);
 };
 
 function updateNavigation() {
@@ -397,8 +452,10 @@ async function updateFavorite(ticker, favorite) {
   } else if (current === ticker) {
     const button = $("#toggleFavorite");
     if (button) {
-      button.textContent = result.favorite ? "★ En favoritos" : "☆ Añadir a favoritos";
+      button.textContent = result.favorite ? "★" : "☆";
       button.setAttribute("aria-pressed", String(result.favorite));
+      button.setAttribute("aria-label", result.favorite ? "Quitar de favoritos" : "Añadir a favoritos");
+      button.title = result.favorite ? "Quitar de favoritos" : "Añadir a favoritos";
     }
     const message = $("#favoriteError");
     if (message) message.textContent = "";
@@ -701,67 +758,49 @@ async function showPortfolio(refresh = false) {
   }
 }
 
-function scoreCard(t, ticker) {
-  if (!t || t.error) return `<section class="card"><h2>Smart Score</h2><p class="${t && t.error ? "err" : "muted"}">${esc(t && t.error || "Sin datos disponibles de TipRanks.")}</p>${!t || (t.error || "").includes("TIPRANKS_API_KEY") ? `<p class="muted" style="margin-top:8px"><a href="https://mcp.tipranks.com/dev/signup" target="_blank" rel="noopener">Configurar acceso gratuito a TipRanks ↗</a></p>` : ""}</section>`;
-  const score = t.smart_score;
-  if (!score) return `<section class="card"><h2>Smart Score</h2><p class="muted">TipRanks no tiene un Smart Score disponible para este ticker.</p></section>`;
+function smartScoreMarkup(tipranks) {
+  const score = tipranks && tipranks.smart_score;
+  if (!score) return `<span class="muted">Smart Score no disponible</span>`;
   const value = Number(score.value);
-  const position = Math.max(0, Math.min(100, (value - 1) / 9 * 100));
-  const scoreLabels = {"Outperform": "Supera al mercado", "Neutral": "Neutral", "Underperform": "Por debajo del mercado"};
-  const label = scoreLabels[score.label] || score.label || (value >= 8 ? "Supera al mercado" : value >= 5 ? "Neutral" : "Por debajo del mercado");
-  return `<section class="card"><h2>Smart Score</h2><p class="score-description">${esc(ticker)} tiene una calificación <b>${esc(label)}</b> de TipRanks.</p><div class="score-meter" role="img" aria-label="Smart Score ${value} de 10"><div class="score-marker ${scoreClass(value)}" style="left:clamp(24px,${position}%,calc(100% - 24px))">${value}</div><div class="score-scale">${Array.from({length: 10}, () => "<i></i>").join("")}</div></div><div class="score-endpoints"><span>1 · Bajo</span><span>10 · Alto</span></div></section>`;
-}
-
-function forecastCard(t, price) {
-  if (!t || t.error) return `<section class="card"><h2>Pronóstico de la acción a 1 año</h2><p class="${t && t.error ? "err" : "muted"}">${esc(t && t.error || "Sin datos disponibles de TipRanks.")}</p>${!t || (t.error || "").includes("TIPRANKS_API_KEY") ? `<p class="muted" style="margin-top:8px"><a href="https://mcp.tipranks.com/dev/signup" target="_blank" rel="noopener">Configurar acceso gratuito a TipRanks ↗</a></p>` : ""}</section>`;
-  const f = t.forecast;
-  if (!f || [f.high, f.average, f.low].every(value => value == null)) return `<section class="card"><h2>Pronóstico de la acción a 1 año</h2><p class="muted">TipRanks no tiene un rango de pronóstico disponible para este ticker.</p></section>`;
-  const currentPrice = price && Number(price.current);
-  const targets = [
-    {key: "high", label: "Alto", y: 30, color: "var(--buy)"},
-    {key: "average", label: "Promedio", y: 88, color: "var(--text)"},
-    {key: "low", label: "Bajo", y: 146, color: "var(--sell)"},
-  ];
-  const points = targets.filter(item => f[item.key] != null).map(item =>
-    `<line x1="140" y1="88" x2="315" y2="${item.y}" stroke="${item.color}" stroke-width="3" stroke-dasharray="2 7" stroke-linecap="round"/><circle cx="140" cy="88" r="6" fill="var(--text)"/>`).join("");
-  const values = targets.map(item => {
-    const target = f[item.key];
-    if (target == null) return "";
-    const change = currentPrice > 0 ? (Number(target) / currentPrice - 1) * 100 : null;
-    return `<div class="forecast-value"><span>${item.label}</span><strong>${formatPrice(target)}</strong>${change == null ? "" : `<small class="${change >= 0 ? "forecast-up" : "forecast-down"}">${change > 0 ? "+" : ""}${formatPrice(change)}%</small>`}</div>`;
-  }).join("");
-  const labels = targets.map(item => f[item.key] == null ? "" : `<text x="324" y="${item.y + 4}">${item.label}</text>`).join("");
-  return `<section class="card"><h2>Pronóstico de la acción a 1 año</h2><svg class="forecast-chart" viewBox="0 0 420 176" role="img" aria-label="Pronóstico a 12 meses"><line x1="140" y1="14" x2="140" y2="160" stroke="var(--line)" stroke-dasharray="3 5"/>${points}<text x="8" y="81">Precio actual</text><text x="8" y="101">${currentPrice > 0 ? formatPrice(currentPrice) : "–"}</text>${labels}</svg><div class="forecast-values">${values}</div>${t.forecast_error ? `<p class="err" style="margin-top:10px;font-size:12px">${esc(t.forecast_error)}</p>` : ""}<p class="muted" style="margin-top:10px;font-size:12px">Consenso de analistas de TipRanks a 12 meses; son estimaciones, no garantías.</p></section>`;
+  const labels = {"Outperform": "Supera al mercado", "Neutral": "Neutral", "Underperform": "Por debajo del mercado"};
+  const label = labels[score.label] || score.label || (value >= 8 ? "Supera al mercado" : value >= 5 ? "Neutral" : "Por debajo del mercado");
+  return `<div class="smart-score-badge ${scoreClass(value)}" role="img" aria-label="Smart Score ${value} de 10, ${esc(label)}"><span>Smart Score</span><strong>${value}<small>/10</small></strong><span>${esc(label)}</span></div>`;
 }
 
 function render(d) {
   const isFavorite = Boolean(stocks.find(stock => stock.ticker === d.ticker)?.favorite);
   const facts = d.facts.map(f => `<dt>${esc(tr(f.label))}</dt><dd>${f.href ? `<a href="${esc(f.href)}" target="_blank" rel="noopener">${esc(f.value)}</a>` : esc(f.value)}</dd>`).join("");
   const ranges = d.ranges.map(r => `<div class="range"><div class="top"><span>${esc(tr(r.label))}</span></div><div class="bar"></div><div class="nums"><span>${r.low ?? "–"}</span><span>${r.high ?? "–"}</span></div></div>`).join("") || `<p class="muted">Sin datos.</p>`;
+  const description = d.description ? esc(d.description) : `<span class="muted">Sin descripción disponible.</span>`;
   const price = `<div class="price-summary" id="currentPriceSummary">${priceSummary(d.price)}</div>`;
   $("#main").innerHTML = `
-    <header>
-      <div class="stock-heading"><div><h1>${esc(d.ticker)}</h1><a href="${esc(d.url)}" target="_blank" rel="noopener">Ver en CNN ↗</a> <button class="btn ghost favorite-action" id="toggleFavorite" aria-pressed="${isFavorite}">${isFavorite ? "★ En favoritos" : "☆ Añadir a favoritos"}</button><p class="err" id="favoriteError" aria-live="polite"></p></div>${price}</div>
+    <header class="stock-header">
+      <div class="stock-heading">
+        <div class="stock-title">
+          <div class="stock-title-row"><h1>${esc(d.ticker)}</h1><button class="favorite-action" id="toggleFavorite" type="button" aria-label="${isFavorite ? "Quitar de favoritos" : "Añadir a favoritos"}" title="${isFavorite ? "Quitar de favoritos" : "Añadir a favoritos"}" aria-pressed="${isFavorite}">${isFavorite ? "★" : "☆"}</button></div>
+          <div class="stock-title-actions"><a href="${esc(d.url)}" target="_blank" rel="noopener">Ver en CNN ↗</a></div>
+          <p class="err" id="favoriteError" aria-live="polite"></p>
+        </div>
+        ${price}
+        <div class="tipranks-summary">
+          <div class="smart-score-result" id="smartScoreResult" aria-live="polite"></div>
+          <button class="btn ghost score-load" id="loadTipRanks" type="button">Consultar Smart Score</button>
+          <p class="err smart-score-error" id="tipranksError" aria-live="polite"></p>
+        </div>
+      </div>
       <div class="meta">Actualizado ${new Date(d.fetched_at).toLocaleTimeString()} <button class="btn ghost" id="refresh">Actualizar</button></div>
     </header>
+    <div class="stock-details-grid">
+      <section class="card about"><h2>Acerca de</h2><p>${description}</p></section>
+      <section class="card ratings-card"><h2>Calificación de analistas</h2>${donut(d.ratings)}</section>
+      <section class="card facts-card"><h2>Datos clave</h2><dl>${facts}</dl></section>
+      <section class="card ranges-card"><h2>Rangos de precio</h2>${ranges}</section>
+    </div>
     <section class="card chart-card">
       <div class="chart-heading"><h2>Gráfica de precio</h2>${chartControls(chartPeriod, "stockChartPeriods")}</div>
       <div id="stockChart"><p class="muted chart-loading">Cargando gráfica de CNN…</p></div>
     </section>
-    <div class="grid">
-      <section class="card"><h2>Datos clave</h2><dl>${facts}</dl></section>
-      <section class="card"><h2>Rangos de precio</h2>${ranges}</section>
-      <section class="card"><h2>Calificación de analistas</h2>${donut(d.ratings)}</section>
-    </div>
-    <section class="card tipranks-panel">
-      <h2>Datos opcionales de TipRanks</h2>
-      <p class="muted">Smart Score y pronóstico a 12 meses. No se consulta TipRanks hasta que pulses el botón.</p>
-      <button class="btn ghost" id="loadTipRanks">Consultar TipRanks</button>
-      <div class="tipranks-results" id="tipranksResults"></div>
-    </section>`;
-  if (d.description) {
-    $("#main").insertAdjacentHTML("beforeend", `<section class="card about"><h2>Acerca de</h2><p>${esc(d.description)}</p></section>`);
-  }
+    `;
   $("#refresh").onclick = () => select(d.ticker, true);
   $("#stockChartPeriods").onclick = event => {
     const button = event.target.closest("button[data-chart-period]");
@@ -789,22 +828,24 @@ function render(d) {
     const button = e.currentTarget;
     const requestSeq = seq;
     button.disabled = true;
-    button.textContent = "Consultando TipRanks…";
-    $("#tipranksResults").innerHTML = `<p class="muted">Cargando datos de TipRanks…</p>`;
+    button.textContent = "Consultando…";
+    $("#tipranksError").textContent = "";
+    $("#smartScoreResult").innerHTML = `<span class="muted">Cargando score…</span>`;
     try {
       const result = await api(`/stocks/${encodeURIComponent(d.ticker)}/tipranks`);
       if (requestSeq !== seq) return;
       rememberScore(d.ticker, result.tipranks);
-      $("#tipranksResults").innerHTML =
-        `<div class="insights-grid">${scoreCard(result.tipranks, d.ticker)}${forecastCard(result.tipranks, d.price)}</div>`;
+      $("#smartScoreResult").innerHTML = smartScoreMarkup(result.tipranks);
+      button.hidden = true;
     } catch (error) {
       if (requestSeq === seq) {
-        $("#tipranksResults").innerHTML = `<p class="err">${esc(error.message)}</p>`;
+        $("#smartScoreResult").innerHTML = "";
+        $("#tipranksError").textContent = error.message;
       }
     } finally {
       if (requestSeq === seq) {
         button.disabled = false;
-        button.textContent = "Consultar TipRanks";
+        button.textContent = "Reintentar";
       }
     }
   };
