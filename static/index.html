@@ -163,22 +163,137 @@ dt{color:var(--muted)}dd{margin:0;text-align:right;font-weight:600;word-break:br
  .portfolio-board-header{align-items:center}
 }
 @media(min-width:761px) and (max-width:1000px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.app-header{position:fixed;z-index:10;top:0;right:0;left:100px;height:76px;margin:0;padding:12px 28px;display:grid;grid-template-columns:minmax(180px,1fr) minmax(240px,1.25fr) minmax(180px,1fr);align-items:center;gap:24px;background:var(--panel);border-bottom:1px solid var(--line)}
+.brand{font-size:21px;font-weight:750;letter-spacing:-.04em;white-space:nowrap}
+.app-search{position:relative;max-width:560px;width:100%;justify-self:center}
+.app-search input{width:100%;height:42px;padding:8px 14px 8px 42px;border:1px solid transparent;border-radius:12px;background:var(--bg);color:var(--text);outline:none}
+#search input{padding-left:42px}
+.app-search input:focus{border-color:var(--accent)}
+.search-icon{position:absolute;left:14px;top:12px;width:18px;height:18px;pointer-events:none}
+.app-search #searchResults{position:absolute;z-index:12;top:48px;left:0;right:0;max-height:300px;padding:6px;background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 32px #0002}
+.app-search #searchErr{position:absolute;top:48px;left:0;right:0;padding:8px 12px;background:var(--panel);border-radius:8px}
+.app-search #searchErr:empty{display:none}
+.topbar-actions{display:flex;justify-content:flex-end;align-items:center;gap:16px}
+.topbar-user{display:flex;align-items:center;gap:9px;white-space:nowrap;font-weight:600}
+.user-avatar{width:36px;height:36px;display:grid;place-items:center;border-radius:50%;background:var(--bg);color:var(--muted)}
+.topbar-decoration{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#sidebar{position:fixed;z-index:11;left:0;top:0;bottom:0;width:100px;height:100vh;padding:14px 8px;gap:10px;border-right:1px solid var(--line);overflow:hidden}
+#sidebar .sidebar-top{height:52px;display:grid;place-items:center;flex:none}
+#sidebar .menu-hide{align-self:center;width:44px;height:44px;padding:10px;border:0;background:transparent}
+#sidebar .menu-hide svg,.menu-show svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+#sidebar .side-nav{display:flex;flex-direction:column;gap:7px;min-height:0;flex:1}
+#sidebar .side-link{min-height:68px;padding:8px 4px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border:0;border-radius:12px;background:transparent;color:var(--text);text-align:center;line-height:1.15;cursor:pointer}
+#sidebar .side-link:hover,#sidebar .side-link.active{background:var(--bg)}
+#sidebar .side-link.active{color:var(--accent);font-weight:700}
+#sidebar .side-link svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#sidebar .side-link span{font-size:12px}
+#sidebar .actions-section{min-height:0;display:flex;flex-direction:column;gap:4px;flex:1}
+#sidebar .actions-toggle{width:100%;min-height:64px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border:0;border-radius:12px;background:transparent;color:var(--text);cursor:pointer}
+#sidebar .actions-toggle:hover,#sidebar .actions-toggle.active{background:var(--bg)}
+#sidebar .actions-toggle svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#sidebar .actions-toggle span{font-size:12px}
+#sidebar .actions-toggle .chevron{width:12px;height:12px;transition:transform .18s ease}
+#sidebar .actions-toggle[aria-expanded="true"] .chevron{transform:rotate(180deg)}
+#sidebar #list{min-height:0;flex:1;display:none;overflow-y:auto;overflow-x:hidden}
+#sidebar #list.expanded{display:flex}
+#sidebar #list li{min-height:34px;padding:5px 2px;gap:0;flex-wrap:nowrap;justify-content:space-between;font-size:11px}
+#sidebar #list li>span{flex:1;align-items:flex-start;overflow:hidden;text-overflow:ellipsis}
+#sidebar #list li small{display:none}
+#sidebar #list li .favorite-toggle,#sidebar #list li .x{font-size:13px;padding:1px 3px}
+#sidebar #list li.on{background:var(--bg);color:var(--accent)}
+#sidebar #list li.on:before{display:none}
+#sidebar #searchResults{list-style:none}
+#sidebar #searchResults button{display:block}
+#sidebar[hidden]{display:none}
+#showMenu{position:fixed;z-index:13;top:16px;left:16px;width:44px;height:44px;padding:10px;display:grid;place-items:center;border:0}
+#showMenu[hidden]{display:none}
+body.menu-hidden .app-header{left:0;padding-left:76px}
+body.menu-hidden main{margin-left:0;padding-top:100px}
+main{width:calc(100% - 100px);max-width:none;margin-left:100px;padding:100px 28px 28px}
+.stock-heading{gap:28px}
+.stock-heading .price-summary{min-width:170px;padding-left:22px;border-left:1px solid var(--line)}
+.chart-card{padding:20px}
+.card{box-shadow:0 1px 2px #17203308}
+.chart-area{fill:rgba(0,190,150,.16)!important}
+.chart-line{stroke:#08b990!important}
+.favorite-card .price-change.up,.price-change.up{color:#009b72}
+.portfolio-board,.portfolio-chart-card{box-shadow:0 1px 2px #17203308}
+@media(max-width:760px){
+ body{display:block}
+ #sidebar{width:100%;height:auto;max-height:48vh;position:fixed;top:auto;bottom:0;padding:8px;border:1px solid var(--line);border-radius:16px 16px 0 0;background:var(--panel);box-shadow:0 -8px 30px #0002;overflow:visible}
+ #sidebar .sidebar-top{position:fixed;z-index:13;top:10px;left:10px;width:40px;height:40px;display:grid}
+ #sidebar .side-nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+ #sidebar .side-link,#sidebar .actions-toggle{min-height:56px}
+ #sidebar .actions-section{display:contents}
+ #sidebar #list{position:absolute;left:8px;right:8px;bottom:90px;max-height:calc(48vh - 100px);padding:6px;flex-direction:row;flex-wrap:wrap;justify-content:flex-start;border:1px solid var(--line);border-radius:12px;background:var(--panel);box-shadow:0 4px 20px #0002}
+ #sidebar #list li{width:76px;min-height:66px}
+ .app-header{left:0;height:auto;min-height:68px;padding:10px 14px 10px 68px;grid-template-columns:1fr auto;gap:8px}
+ .brand{font-size:18px}
+ .app-search{grid-column:1/-1;grid-row:2;max-width:none}
+ .app-search input{height:38px}
+ .app-search .search-icon{top:10px}
+ .topbar-actions{grid-column:2;grid-row:1;gap:10px}
+ .topbar-user{font-size:13px}
+ .topbar-user .user-avatar{width:30px;height:30px}
+ .topbar-decoration{width:20px;height:20px}
+ main{width:100%;margin-left:0;padding:126px 14px 100px}
+ body.menu-hidden main{padding-top:126px}
+ body.menu-hidden .app-header{padding-left:68px}
+ #showMenu{top:10px;left:10px;width:40px;height:40px}
+}
+@media(max-width:420px){
+ .topbar-actions{gap:7px}
+ .topbar-user{gap:5px}
+ .topbar-decoration{width:18px;height:18px}
+ #sidebar .side-link span,#sidebar .actions-toggle span{font-size:11px}
+ main{padding-right:10px;padding-left:10px}
+}
 </style>
 </head>
 <body>
 <aside id="sidebar">
-  <button class="btn ghost menu-hide" id="hideMenu" aria-controls="sidebar" aria-expanded="true">Ocultar menú</button>
-  <button class="btn ghost favorites-nav" id="favoritesNav">Favoritos</button>
-  <button class="btn ghost favorites-nav" id="portfolioNav">Ganancia de favoritos</button>
-  <form id="search"><input id="q" placeholder="Buscar acción o empresa..." maxlength="80" autocomplete="off" aria-label="Buscar empresa o ticker"></form>
-  <ul id="searchResults" role="listbox"></ul>
-  <div id="searchErr" class="err" style="font-size:13px"></div>
-  <hr class="sidebar-divider">
-  <h2>Acciones</h2>
-  <ul id="list"></ul>
+  <div class="sidebar-top">
+    <button class="btn ghost menu-hide" id="hideMenu" aria-controls="sidebar" aria-expanded="true" aria-label="Ocultar menú" title="Ocultar menú">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+    </button>
+  </div>
+  <nav class="side-nav" aria-label="Navegación principal">
+    <button class="side-link active" id="homeNav" type="button" aria-current="page">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg><span>Inicio</span>
+    </button>
+    <button class="side-link" id="favoritesNav" type="button">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9z"/></svg><span>Favoritos</span>
+    </button>
+    <button class="side-link" id="portfolioNav" type="button">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V9m5 10V5m5 14v-7m5 7V3"/></svg><span>Ganancias de favoritos</span>
+    </button>
+    <section class="actions-section" aria-label="Acciones guardadas">
+      <button class="actions-toggle" id="toggleActions" type="button" aria-controls="list" aria-expanded="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="m7 15 4-4 3 3 4-6"/></svg><span>Acciones</span>
+        <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+      </button>
+      <ul id="list"></ul>
+    </section>
+  </nav>
 </aside>
-<button class="btn ghost menu-show" id="showMenu" aria-controls="sidebar" aria-expanded="false" hidden>Mostrar menú</button>
-<main id="main"><p class="muted">Selecciona una acción.</p></main>
+<button class="btn ghost menu-show" id="showMenu" aria-controls="sidebar" aria-expanded="false" aria-label="Mostrar menú" title="Mostrar menú" hidden>
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+</button>
+<header class="app-header">
+  <div class="brand">GeneralForecast</div>
+  <form id="search" class="app-search" role="search">
+    <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+    <input id="q" placeholder="Buscar" maxlength="80" autocomplete="off" aria-label="Buscar empresa o ticker">
+    <ul id="searchResults" role="listbox"></ul>
+    <div id="searchErr" class="err" style="font-size:13px"></div>
+  </form>
+  <div class="topbar-actions">
+    <div class="topbar-user"><span class="user-avatar" aria-hidden="true"><svg class="topbar-decoration" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5 21c.7-4 3-6 7-6s6.3 2 7 6"/></svg></span><span>Usuario</span></div>
+    <svg class="topbar-decoration" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 21 7v10l-9 5-9-5V7z"/><path d="m12 6 5 3v6l-5 3-5-3V9z"/><circle cx="12" cy="12" r="2"/></svg>
+    <svg class="topbar-decoration" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg>
+  </div>
+</header>
+<main id="main"><h1>Inicio</h1></main>
 
 <script>
 const $ = s => document.querySelector(s);
@@ -190,7 +305,7 @@ const tr = l => ES[l] || l;
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const formatPrice = n => Number(n).toLocaleString("es-ES", {minimumFractionDigits: 2, maximumFractionDigits: 4});
 const CHART_PERIODS = ["1D", "5D", "1M", "6M", "YTD", "1Y", "5Y"];
-let stocks = [], current = null, activeView = "stock", seq = 0, searchSeq = 0, searchTimer = null, matches = [];
+let stocks = [], current = null, activeView = "home", seq = 0, searchSeq = 0, searchTimer = null, matches = [];
 let chartPeriod = "1D", chartRequest = 0, chartRefreshTimer = null, positionsHidden = true;
 
 async function api(path, opt) {
@@ -212,10 +327,37 @@ $("#hideMenu").onclick = () => setMenuHidden(true);
 $("#showMenu").onclick = () => setMenuHidden(false);
 $("#favoritesNav").onclick = () => showFavorites();
 $("#portfolioNav").onclick = () => showPortfolio();
+$("#homeNav").onclick = () => showHome();
+$("#toggleActions").onclick = () => {
+  const expanded = $("#toggleActions").getAttribute("aria-expanded") !== "true";
+  $("#toggleActions").setAttribute("aria-expanded", String(expanded));
+  $("#list").classList.toggle("expanded", expanded);
+};
+
+function updateNavigation() {
+  [["homeNav", "home"], ["favoritesNav", "favorites"], ["portfolioNav", "portfolio"]].forEach(([id, view]) => {
+    const button = $("#" + id), active = activeView === view;
+    button.classList.toggle("active", active);
+    if (active) button.setAttribute("aria-current", "page");
+    else button.removeAttribute("aria-current");
+  });
+  $("#toggleActions").classList.toggle("active", activeView === "stock");
+}
 
 function renderList() {
   $("#list").innerHTML = stocks.map(stock =>
     `<li class="${[activeView === "stock" && stock.ticker === current ? "on" : "", scoreClass(stock.score)].filter(Boolean).join(" ")}" data-t="${esc(stock.ticker)}"><span>${esc(stock.ticker)}${stock.name ? `<small>${esc(stock.name)}</small>` : ""}</span><button class="favorite-toggle" data-favorite="${esc(stock.ticker)}" aria-label="${stock.favorite ? "Quitar de favoritos" : "Marcar como favorita"}" aria-pressed="${Boolean(stock.favorite)}" title="${stock.favorite ? "Quitar de favoritos" : "Marcar como favorita"}">${stock.favorite ? "★" : "☆"}</button><button class="x" data-del="${esc(stock.ticker)}" title="Quitar">×</button></li>`).join("");
+  updateNavigation();
+}
+
+function showHome() {
+  activeView = "home";
+  current = null;
+  clearInterval(chartRefreshTimer);
+  ++seq;
+  renderList();
+  history.replaceState(null, "", "#inicio");
+  $("#main").innerHTML = `<h1>Inicio</h1>`;
 }
 
 function scoreClass(score) {
@@ -447,7 +589,7 @@ function formatShares(value) {
 function portfolioPositions(favorites, hidden) {
   const rows = favorites.map(stock =>
     `<label class="portfolio-position-row"><span class="portfolio-position-name"><b>${esc(stock.ticker)}</b><small>${esc(stock.name || "")}</small></span><span class="shares-entry"><input class="shares-input" type="number" min="0" step="any" value="${esc(stock.shares)}" data-shares="${esc(stock.ticker)}" aria-label="Cantidad de acciones de ${esc(stock.ticker)}"><span>acciones</span></span></label>`).join("");
-  return `<section class="card portfolio-positions" id="portfolioPositions" ${hidden ? "hidden" : ""}><h2>Mis posiciones</h2><p class="muted">Indica cuántas acciones tienes; admite fracciones. Se guarda al salir del campo.</p><div id="shareInputs">${rows}</div><p class="err" id="sharesError" aria-live="polite"></p></section>`;
+  return `<section class="card portfolio-positions" id="portfolioPositions" ${hidden ? "hidden" : ""}><h2>Mis acciones</h2><p class="muted">Indica cuántas acciones tienes; admite fracciones. Se guarda al salir del campo.</p><div id="shareInputs">${rows}</div><p class="err" id="sharesError" aria-live="polite"></p></section>`;
 }
 
 function portfolioSkeleton() {
@@ -761,10 +903,11 @@ $("#search").onsubmit = e => {
 (async () => {
   replaceStocks(await api("/stocks")); renderList();
   const h = location.hash.slice(1).toUpperCase();
+  if (h === "INICIO") { showHome(); return; }
   if (h === "FAVORITOS") { showFavorites(); return; }
   if (h === "GANANCIA") { showPortfolio(); return; }
-  const first = stocks.some(item => item.ticker === h) ? h : stocks[0]?.ticker;
-  if (first) select(first);
+  if (stocks.some(item => item.ticker === h)) select(h);
+  else showHome();
 })();
 </script>
 </body>
