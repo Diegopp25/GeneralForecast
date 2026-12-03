@@ -213,6 +213,7 @@ def test_stock_uses_cnn_api_when_available(tmp_path, monkeypatch):
         assert response.status_code == 200
         assert response.json()["facts"] == [{"label": "Sector", "value": "Technology"}]
         assert response.json()["ratings"] is None
+        assert response.json()["news"] == []
         assert "tipranks" not in response.json()
         assert tipranks_calls == []
 

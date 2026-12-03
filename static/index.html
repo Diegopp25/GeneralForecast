@@ -114,6 +114,8 @@ dt{color:var(--muted)}dd{margin:0;text-align:right;font-weight:600;word-break:br
 .favorites-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px}
 .favorite-card{margin:0}
 .favorite-card header{margin-bottom:14px}
+.favorite-card-indicators{display:flex;align-items:center;gap:8px;flex:none}
+.investment-indicator{color:var(--buy);font-size:16px;font-weight:700;line-height:1}
 .favorite-card h2{margin:0}
 .favorite-card .stock-link{padding:0;border:0;background:none;color:var(--accent);font:inherit;font-weight:700;cursor:pointer}
 .favorite-card .stock-name{display:block;color:var(--muted);font-size:12px}
@@ -230,7 +232,19 @@ main{width:calc(100% - 100px);max-width:none;margin-left:100px;padding:100px 28p
 .smart-score-error{margin:0;font-size:12px}
 .stock-details-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
 .stock-details-grid .card{padding:24px}
+.stock-details-grid .ratings-card{grid-column:1/-1}
 .stock-details-grid .card h2,.about h2{font-size:18px;letter-spacing:0;text-transform:none;color:var(--text)}
+.stock-footer-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin-top:18px}
+.stock-footer-grid .card{padding:24px}
+.stock-footer-grid h2{font-size:18px;letter-spacing:0;text-transform:none;color:var(--text)}
+.stock-footer-grid .about p{font-size:17px;line-height:1.75}
+.company-news{list-style:none;margin:0;padding:0;display:grid;gap:12px}
+.company-news li{padding-bottom:12px;border-bottom:1px solid var(--line)}
+.company-news li:last-child{padding-bottom:0;border-bottom:0}
+.company-news a{color:var(--text);font-weight:600;line-height:1.45;text-decoration:none}
+.company-news a:hover{color:var(--accent);text-decoration:underline}
+.company-news-meta{margin:5px 0 0;color:var(--muted);font-size:12px}
+.company-news-empty{color:var(--muted)}
 dl{gap:10px 20px}
 dt,dd{font-size:15px}
 .range{margin-bottom:22px}
@@ -288,6 +302,9 @@ dt,dd{font-size:15px}
  .price-change{font-size:14px}
  .stock-details-grid{grid-template-columns:1fr}
  .stock-details-grid .card,.about{padding:18px}
+ .stock-details-grid .ratings-card{grid-column:auto}
+ .stock-footer-grid{grid-template-columns:1fr}
+ .stock-footer-grid .card{padding:18px}
  .ratings-card .donut svg{width:160px;height:160px}
  .ratings-card .lg{font-size:14px}
  body.menu-hidden main{padding-top:126px}
@@ -560,7 +577,11 @@ async function loadStockChart(ticker, period, refresh = false) {
 
 function favoriteCard(stock, data, error, chart, chartError, period) {
   const favoriteButton = `<button class="favorite-toggle" data-favorite="${esc(stock.ticker)}" aria-label="Quitar de favoritos" aria-pressed="true" title="Quitar de favoritos">★</button>`;
-  if (error) return `<section class="card favorite-card"><header><div><h2>${esc(stock.ticker)}</h2><span class="stock-name">${esc(stock.name || "")}</span></div>${favoriteButton}</header><p class="err">${esc(error)}</p>${chartError ? `<p class="err">${esc(chartError)}</p>` : chartSvg(chart, period)}</section>`;
+  const investmentIndicator = stock.shares > 0
+    ? `<span class="investment-indicator" role="img" aria-label="Acción comprada" title="Acción comprada">$</span>`
+    : "";
+  const favoriteIndicators = `<div class="favorite-card-indicators">${investmentIndicator}${favoriteButton}</div>`;
+  if (error) return `<section class="card favorite-card"><header><div><h2>${esc(stock.ticker)}</h2><span class="stock-name">${esc(stock.name || "")}</span></div>${favoriteIndicators}</header><p class="err">${esc(error)}</p>${chartError ? `<p class="err">${esc(chartError)}</p>` : chartSvg(chart, period)}</section>`;
   const range = data.ranges.find(item => item.label === "52-week range");
   const low = range && range.low != null ? Number(range.low) : null;
   const high = range && range.high != null ? Number(range.high) : null;
@@ -576,7 +597,7 @@ function favoriteCard(stock, data, error, chart, chartError, period) {
   const rangeView = range
     ? `<div class="favorite-range"><div class="favorite-range-title"><span>Rango de 52 semanas</span></div><div class="favorite-range-track">${position == null ? "" : `<i style="left:${position}"></i>`}</div><div class="favorite-range-values"><span>${low == null ? "–" : formatPrice(low)}</span><span>${high == null ? "–" : formatPrice(high)}</span></div></div>`
     : `<p class="muted favorite-range">Rango de 52 semanas no disponible.</p>`;
-  return `<section class="card favorite-card"><header><div><button class="stock-link" data-open="${esc(stock.ticker)}">${esc(stock.ticker)}</button><span class="stock-name">${esc(stock.name || "")}</span></div>${favoriteButton}</header>${price}${chartError ? `<p class="err">${esc(chartError)}</p>` : chartSvg(chart, period)}${rangeView}<h2>Calificación de analistas</h2>${donut(data.ratings)}</section>`;
+  return `<section class="card favorite-card"><header><div><button class="stock-link" data-open="${esc(stock.ticker)}">${esc(stock.ticker)}</button><span class="stock-name">${esc(stock.name || "")}</span></div>${favoriteIndicators}</header>${price}${chartError ? `<p class="err">${esc(chartError)}</p>` : chartSvg(chart, period)}${rangeView}<h2>Calificación de analistas</h2>${donut(data.ratings)}</section>`;
 }
 
 async function showFavorites(refresh = false, refreshCharts = false) {
@@ -772,6 +793,10 @@ function render(d) {
   const facts = d.facts.map(f => `<dt>${esc(tr(f.label))}</dt><dd>${f.href ? `<a href="${esc(f.href)}" target="_blank" rel="noopener">${esc(f.value)}</a>` : esc(f.value)}</dd>`).join("");
   const ranges = d.ranges.map(r => `<div class="range"><div class="top"><span>${esc(tr(r.label))}</span></div><div class="bar"></div><div class="nums"><span>${r.low ?? "–"}</span><span>${r.high ?? "–"}</span></div></div>`).join("") || `<p class="muted">Sin datos.</p>`;
   const description = d.description ? esc(d.description) : `<span class="muted">Sin descripción disponible.</span>`;
+  const news = (d.news || []).map(item => {
+    const meta = [item.date, item.time, item.source].filter(Boolean).map(esc).join(" · ");
+    return `<li><a href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">${esc(item.title)}</a>${meta ? `<p class="company-news-meta">${meta}</p>` : ""}</li>`;
+  }).join("") || `<li class="company-news-empty">No hay noticias recientes disponibles en CNN para esta acción.</li>`;
   const price = `<div class="price-summary" id="currentPriceSummary">${priceSummary(d.price)}</div>`;
   $("#main").innerHTML = `
     <header class="stock-header">
@@ -791,7 +816,6 @@ function render(d) {
       <div class="meta">Actualizado ${new Date(d.fetched_at).toLocaleTimeString()} <button class="btn ghost" id="refresh">Actualizar</button></div>
     </header>
     <div class="stock-details-grid">
-      <section class="card about"><h2>Acerca de</h2><p>${description}</p></section>
       <section class="card ratings-card"><h2>Calificación de analistas</h2>${donut(d.ratings)}</section>
       <section class="card facts-card"><h2>Datos clave</h2><dl>${facts}</dl></section>
       <section class="card ranges-card"><h2>Rangos de precio</h2>${ranges}</section>
@@ -800,6 +824,10 @@ function render(d) {
       <div class="chart-heading"><h2>Gráfica de precio</h2>${chartControls(chartPeriod, "stockChartPeriods")}</div>
       <div id="stockChart"><p class="muted chart-loading">Cargando gráfica de CNN…</p></div>
     </section>
+    <div class="stock-footer-grid">
+      <section class="card about"><h2>Acerca de</h2><p>${description}</p></section>
+      <section class="card news-card"><h2>Últimas noticias</h2><ol class="company-news">${news}</ol></section>
+    </div>
     `;
   $("#refresh").onclick = () => select(d.ticker, true);
   $("#stockChartPeriods").onclick = event => {

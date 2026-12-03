@@ -64,7 +64,16 @@ async def fetch_api_data(ticker: str) -> dict:
                 const [profiles, ratings] = await Promise.all(responses.map(r => r.json()));
                 return {
                     profile: Array.isArray(profiles) ? profiles[0] : profiles,
-                    ratings: Array.isArray(ratings) ? ratings[0] : ratings
+                    ratings: Array.isArray(ratings) ? ratings[0] : ratings,
+                    news: Array.from(document.querySelectorAll(
+                        ".tab-zone__items .markets-company-news__item"
+                    ), item => ({
+                        title: item.querySelector(".markets-company-news__item--title")?.textContent?.trim(),
+                        url: item.href,
+                        date: item.querySelector(".markets-company-news__item--day")?.textContent?.trim(),
+                        time: item.querySelector(".markets-company-news__item--time")?.textContent?.trim(),
+                        source: item.querySelector(".markets-company-news__item--byline")?.textContent?.trim()
+                    }))
                 };
             }""",
             {

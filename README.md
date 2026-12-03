@@ -2,7 +2,7 @@
 
 ## Descripción
 
-**GeneralForecast** es una aplicación web que reúne en un solo panel la información clave de acciones de las bolsas de valores: precio actual, gráfica por período, rango de 52 semanas, calificaciones de analistas y, de forma opcional, el Smart Score y el pronóstico de precio a 12 meses de TipRanks. Su propósito es facilitar el seguimiento de una selección personal de acciones: marcar favoritas, comparar su evolución y calcular la ganancia o pérdida combinada según cuántas acciones de cada una de ellas se tenga, sin tener que saltar entre varias páginas financieras. Obtiene los datos de Yahoo Finance, CNN Markets y TipRanks, y funciona desde el computador o el celular.
+**GeneralForecast** es una aplicación web que reúne en un solo panel la información clave de acciones de las bolsas de valores: precio actual, gráfica por período, rango de 52 semanas, calificaciones de analistas y noticias recientes de cada acción. De forma opcional, muestra el Smart Score de TipRanks. Su propósito es facilitar el seguimiento de una selección personal de acciones: marcar favoritas, comparar su evolución y calcular la ganancia o pérdida combinada según cuántas acciones de cada una de ellas se tenga, sin tener que saltar entre varias páginas financieras. Obtiene los datos de Yahoo Finance, CNN Markets y TipRanks, y funciona desde el computador o el celular.
 
 ## Arquitectura
 
@@ -15,7 +15,7 @@ Navegador (PC o celular)
   └─ API REST (/api)
        └─ FastAPI (app/main.py)
             ├─ Búsqueda de acciones: API pública de Yahoo Finance
-            ├─ Datos de mercado: API de CNN desde Chromium
+            ├─ Datos de mercado y noticias recientes: CNN desde Chromium
             │    └─ Alternativa: Playwright renderiza la página de CNN
             ├─ Serie de precios y gráficas: endpoint de charting de CNN
             ├─ Smart Score y objetivos: API oficial de TipRanks (bajo demanda)

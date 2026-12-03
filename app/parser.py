@@ -232,6 +232,82 @@ def parse_ratings(soup):
     return {"total": total, "pct": pct, "counts": counts}
 
 
+def _news_sort_date(date_value, time_value):
+    normalized_date = str(date_value or "").strip()
+    lowered_date = normalized_date.lower()
+    today = datetime.now().date()
+    if lowered_date == "today":
+        article_date = today
+    elif lowered_date == "yesterday":
+        article_date = today - timedelta(days=1)
+    else:
+        article_date = None
+        for date_format in ("%b %d, %Y", "%B %d, %Y", "%b %d", "%B %d"):
+            try:
+                parsed_date = datetime.strptime(normalized_date, date_format).date()
+                article_date = parsed_date.replace(year=today.year) if "%Y" not in date_format else parsed_date
+                break
+            except ValueError:
+                continue
+        if article_date is None:
+            return datetime.min
+
+    match = re.search(r"\b(\d{1,2}):(\d{2})\s*(am|pm)\b", str(time_value or ""), re.IGNORECASE)
+    if not match:
+        return datetime.combine(article_date, datetime.min.time())
+    hour, minute = int(match.group(1)), int(match.group(2))
+    if match.group(3).lower() == "pm" and hour != 12:
+        hour += 12
+    elif match.group(3).lower() == "am" and hour == 12:
+        hour = 0
+    return datetime.combine(article_date, datetime.min.time()).replace(hour=hour, minute=minute)
+
+
+def _normalize_news(items):
+    if not isinstance(items, list):
+        return []
+    normalized, seen = [], set()
+    for index, item in enumerate(items):
+        if not isinstance(item, dict):
+            continue
+        title = " ".join(str(item.get("title") or "").split())
+        url = str(item.get("url") or "").strip()
+        parsed_url = urlparse(url)
+        if not title or parsed_url.scheme.lower() not in {"http", "https"} or not parsed_url.netloc or url in seen:
+            continue
+        seen.add(url)
+        date_value = " ".join(str(item.get("date") or "").split())
+        time_value = " ".join(str(item.get("time") or "").split())
+        source = " ".join(str(item.get("source") or "").split())
+        source = re.sub(r"^by\s+", "", source, flags=re.IGNORECASE)
+        normalized.append((
+            _news_sort_date(date_value, time_value),
+            index,
+            {
+                "title": title[:300],
+                "url": url,
+                "date": date_value,
+                "time": time_value,
+                "source": source,
+            },
+        ))
+    normalized.sort(key=lambda item: item[0], reverse=True)
+    return [item[2] for item in normalized[:5]]
+
+
+def parse_company_news(soup):
+    items = []
+    for link in soup.select(".tab-zone__items .markets-company-news__item"):
+        items.append({
+            "title": _txt(link.select_one(".markets-company-news__item--title")),
+            "url": link.get("href"),
+            "date": _txt(link.select_one(".markets-company-news__item--day")),
+            "time": _txt(link.select_one(".markets-company-news__item--time")),
+            "source": _txt(link.select_one(".markets-company-news__item--byline")),
+        })
+    return _normalize_news(items)
+
+
 def parse_page(html, ticker):
     soup = BeautifulSoup(html, "html.parser")
     kf = parse_keyfacts(soup)
@@ -239,7 +315,13 @@ def parse_page(html, ticker):
         raise ValueError("No encontré la sección de datos clave (.markets-keyfacts) en la página.")
     price_value = _num(_txt(soup.select_one(".pricing-container .price")))
     price = {"current": price_value, "change": None, "percent_change": None} if price_value is not None else None
-    return {"ticker": ticker, **kf, "ratings": parse_ratings(soup), "price": price}
+    return {
+        "ticker": ticker,
+        **kf,
+        "ratings": parse_ratings(soup),
+        "price": price,
+        "news": parse_company_news(soup),
+    }
 
 
 def _date_label(value):
@@ -335,6 +417,7 @@ def parse_api_data(data, ticker):
         "ranges": ranges,
         "ratings": ratings,
         "price": price,
+        "news": _normalize_news(data.get("news")),
     }
 
 

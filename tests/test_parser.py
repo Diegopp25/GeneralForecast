@@ -59,6 +59,27 @@ def test_parse_cnn_api_data():
             "num_of_sells": 0,
             "percent_sells": 0.0,
         },
+        "news": [
+            {
+                "title": "Older report",
+                "url": "https://edition.cnn.com/markets/stocks/news/older",
+                "date": "Nov 24, 2026",
+                "time": "5:41pm ET",
+                "source": "by TipRanks",
+            },
+            {
+                "title": "Latest report",
+                "url": "https://edition.cnn.com/markets/stocks/news/latest",
+                "date": "Nov 27, 2026",
+                "time": "4:33pm ET",
+                "source": "by TipRanks",
+            },
+            {
+                "title": "Unsafe link",
+                "url": "javascript:alert(1)",
+                "date": "Nov 28, 2026",
+            },
+        ],
     }
 
     result = parser.parse_api_data(data, "DOCN")
@@ -73,6 +94,8 @@ def test_parse_cnn_api_data():
     assert result["ranges"][-1] == {"label": "52-week range", "low": 42.77, "high": 187.5}
     assert result["ratings"]["counts"] == {"buy": 15, "hold": 2, "sell": 0}
     assert result["price"] == {"current": 43.1, "change": -0.4, "percent_change": -0.0092}
+    assert [item["title"] for item in result["news"]] == ["Latest report", "Older report"]
+    assert result["news"][0]["source"] == "TipRanks"
 
 
 def test_parse_price_from_cnn_page():
@@ -83,6 +106,29 @@ def test_parse_price_from_cnn_page():
         "change": None,
         "percent_change": None,
     }
+
+
+def test_parse_cnn_company_news_from_page():
+    html = (S / "keyfacts_DOCN.html").read_text()
+    html += """
+    <div class="tab-zone__items">
+      <a class="markets-company-news__item" href="https://www.tipranks.com/news/example">
+        <span class="markets-company-news__item--day">Today</span>
+        <span class="markets-company-news__item--time">8:45am ET</span>
+        <span class="markets-company-news__item--title">Company announcement</span>
+        <span class="markets-company-news__item--byline">by TipRanks</span>
+      </a>
+    </div>
+    """
+
+    news = parser.parse_page(html, "DOCN")["news"]
+    assert news == [{
+        "title": "Company announcement",
+        "url": "https://www.tipranks.com/news/example",
+        "date": "Today",
+        "time": "8:45am ET",
+        "source": "TipRanks",
+    }]
 
 
 def test_parse_cnn_chart_data():
