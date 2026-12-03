@@ -606,7 +606,8 @@ async function showFavorites(refresh = false, refreshCharts = false) {
   history.replaceState(null, "", "#favoritos");
   clearInterval(chartRefreshTimer);
   const request = ++seq;
-  const favorites = stocks.filter(stock => stock.favorite);
+  const favorites = stocks.filter(stock => stock.favorite)
+    .sort((a, b) => Number(b.shares > 0) - Number(a.shares > 0));
   if (!favorites.length) {
     const message = stocks.length
       ? "Aún no has marcado acciones como favoritas. Usa ☆ junto a una acción para agregarla aquí."
